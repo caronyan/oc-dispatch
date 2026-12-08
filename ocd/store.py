@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-KINDS = ("research", "review", "dev", "fix", "test", "retro")
+KINDS = ("research", "design", "review", "dev", "fix", "test", "report", "retro")
 TASK_STATES = ("draft", "running", "waiting", "done", "stopped")
 ENDED = ("done", "stopped")
 
@@ -301,12 +302,38 @@ class Store:
                              "a Task closes only after its sub-agents, worktrees and sessions are reclaimed")
         if not conclusion.strip():
             raise StoreError("a finished Task needs a conclusion")
+        kept = self._keep_artifacts(topic, task_id, artifacts)
         task.status = "done"
         task.conclusion = conclusion
-        task.artifacts = artifacts
+        task.artifacts = kept
         task.ended = now()
         self.save(topic)
         return task
+
+    def _keep_artifacts(self, topic: Topic, task_id: str, artifacts: list[str]) -> list[str]:
+        """Artifacts outlive worktrees and scratch dirs: anything outside the Task's own
+        directory is copied into it, so downstream Tasks can read it after reclamation."""
+        task_dir = self.task_dir(topic.id, task_id).resolve()
+        kept: list[str] = []
+        for raw in artifacts:
+            src = Path(raw).expanduser().resolve()
+            if not src.exists():
+                raise StoreError(f"artifact {raw} does not exist")
+            if src == task_dir or task_dir in src.parents:
+                kept.append(str(src))
+                continue
+            dest = task_dir / "artifacts" / src.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if src.is_dir():
+                shutil.copytree(src, dest, dirs_exist_ok=True)
+            else:
+                shutil.copy2(src, dest)
+            kept.append(str(dest))
+        return kept
+
+    def inputs(self, topic: Topic, task_id: str) -> list[Task]:
+        """The finished Tasks this one builds on: its dependencies, in order."""
+        return [topic.task(d) for d in topic.task(task_id).depends if topic.task(d).status == "done"]
 
     def stop_task(self, topic: Topic, task_id: str, reason: str) -> Task:
         task = topic.task(task_id)

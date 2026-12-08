@@ -91,6 +91,20 @@ class LaunchTest(unittest.TestCase):
         term = r.called("orca", "terminal", "create")[0]
         self.assertEqual(term[term.index("--worktree") + 1], "id:R1::/wt/ocd-t1-k1-t1")
 
+    def test_owner_worktree_is_recorded_for_reclamation(self) -> None:
+        r = FakeRunner()
+        orca_repo(r)
+        r.on(["orca", "worktree", "create"], ok({"worktree": {
+            "id": "R1::/wt/ocd-t1-k1-integration", "path": "/wt/ocd-t1-k1-integration",
+            "branch": "refs/heads/u/ocd-t1-k1-integration", "head": "base1"}}))
+        w = launch.owner_worktree(self.store, r, self.topic, "k1", call="integration", base="main")
+        create = r.called("orca", "worktree", "create")[0]
+        self.assertEqual(create[create.index("--base-branch") + 1], "main")
+        self.assertFalse(r.called("orca", "terminal", "create"))
+        saved = self.store.worker(self.store.load("t1"), "k1", "integration")
+        self.assertEqual((saved.agent, saved.branch, saved.released), ("owner", "u/ocd-t1-k1-integration", False))
+        self.assertEqual(w.base, "base1")
+
     def test_launch_refuses_a_task_that_is_not_open(self) -> None:
         self.store.add_task(self.topic, "dev", "draft")
         with self.assertRaises(launch.LaunchError):

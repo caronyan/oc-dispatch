@@ -1,0 +1,22 @@
+{
+  "gate": {
+    "research": "auto",
+    "design": "auto",
+    "review": "auto",
+    "test": "auto",
+    "report": "auto",
+    "dev": "ask",
+    "fix": "ask",
+    "retro": "ask"
+  },
+  "next": {
+    "research": [["design", "把调研结论变成可实施的方案"], ["report", "向团队同步调研结论"], ["research", "还有没查清的问题"]],
+    "design": [["review", "开发前先审方案"], ["report", "和团队分享方案"], ["dev", "方案已经确定，直接开发"]],
+    "review": [["fix", "修复审查确认的问题"], ["design", "问题出在方案本身，回头改方案"], ["dev", "审查通过，开始开发"]],
+    "dev": [["review", "审查合并后的代码"], ["test", "跑一轮回归或补测试"], ["report", "汇报开发结果"]],
+    "fix": [["test", "回归测试"], ["review", "复审修复"]],
+    "test": [["fix", "修复测试发现的问题"], ["report", "汇报测试方案或测试结果"], ["dev", "测试方案已定，开始开发"]],
+    "report": [],
+    "retro": []
+  }
+}

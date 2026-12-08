@@ -132,7 +132,7 @@ def wait_ready(runner: Runner, handle: str) -> None:
 
 def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: str, role: str,
            choice: Choice, mode: str, spec: str, title: str, schema: str | None = None,
-           effort: str = "", repo_path: str = "") -> Worker:
+           effort: str = "", repo_path: str = "", base: str = "") -> Worker:
     task = topic.task(task_id)
     if task.status not in ("running", "waiting"):
         raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
@@ -153,7 +153,8 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         host = find_repo(runner, repo_path or topic.repo)
         created: dict[str, Any] = orca_json(runner, [
             "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
-            "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip"])["worktree"]
+            "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip",
+            *(["--base-branch", base] if base else [])])["worktree"]
         worker.worktree = str(created["id"])
         worker.worktree_path = str(created["path"])
         worker.branch = str(created.get("branch", "")).removeprefix("refs/heads/")
@@ -177,3 +178,25 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
     worker.dispatch = str(started.get("dispatchId", ""))
     store.save(topic)
     return worker
+
+
+def owner_worktree(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: str,
+                   base: str = "", repo_path: str = "") -> Worker:
+    """A child worktree the owner works in itself (dev's integration branch). It is recorded like
+    a worker, with no terminal or session, so `ocd worker release` and `ocd gc` reclaim it too."""
+    task = topic.task(task_id)
+    if task.status not in ("running", "waiting"):
+        raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
+    host = find_repo(runner, repo_path or topic.repo)
+    slug = f"ocd-{topic.id}-{task_id}-{call}".lower()
+    created: dict[str, Any] = orca_json(runner, [
+        "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
+        "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip",
+        *(["--base-branch", base] if base else [])])["worktree"]
+    worker = Worker(call=call, role="owner", agent="owner", mode="write",
+                    worktree=str(created["id"]), worktree_path=str(created["path"]),
+                    branch=str(created.get("branch", "")).removeprefix("refs/heads/"),
+                    base=str(created.get("head", "")))
+    store.add_worker(topic, task_id, worker)
+    return worker
+

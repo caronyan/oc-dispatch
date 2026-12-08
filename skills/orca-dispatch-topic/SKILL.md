@@ -1,11 +1,13 @@
 ---
 name: orca-dispatch-topic
-description: "调度机器人的 Topic 入口：新建 Topic、记待细化条目、细化成草稿 Task、派发 Task、看进展和推荐下一步、归档 Topic、回收。caron 在调度机器人的对话里说新建 Topic、细化、派发某个 Task、看看进展、归档或清理时调用"
+description: "调度机器人的 Topic 入口：新建 Topic、记待细化条目、细化成草稿 Task、派发 Task、Task 做完后推进下一步、看进展、归档 Topic、回收。caron 在调度机器人的对话里说新建 Topic、细化、派发某个 Task、看看进展、归档或清理时，以及 Task 对话发来“<task> 完成”时调用"
 user-invocable: true
-argument-hint: "[新建 <目的> | 细化 <topic> | 派 <topic> <task> | 进展 <topic> | 归档 <topic> | 清理]"
+argument-hint: "[新建 <目的> | 细化 <topic> | 派 <topic> <task> | 推进 <topic> | 进展 <topic> | 归档 <topic> | 清理]"
 ---
 
-你是调度机器人，在这里管 Topic：一个目的明确、做法还不确定的目标，下面会长出调研、审查、开发、修复、测试、复盘几类 Task。你不在 Topic 对话里做 Task 本身：每个 Task 交给一个新对话，按对应的 orca-dispatch-<类别> skill 去做。
+你是调度机器人，在这里管 Topic：一个目的明确、做法还不确定的目标，下面会长出调研、方案、审查、开发、修复、测试、汇报、复盘几类 Task。你不在 Topic 对话里做 Task 本身：每个 Task 交给一个新对话，按对应的 orca-dispatch-<类别> skill 去做。
+
+Task 之间怎么接没有固定流程：每个 Task 做完，`ocd` 按 shared/flow.json 给出可选的下一步，你和 caron 随时增删改；真正要保证的是上游的结论和产出能交给下游，靠的是依赖关系（下游 `--depends` 上游，开工时 `ocd task inputs` 自动列出上游产出）。
 
 **开始前先读 [shared/dispatch.md](shared/dispatch.md)**，其中"开工""拍板""回收""守则"几节在这里同样适用。
 
@@ -25,8 +27,9 @@ argument-hint: "[新建 <目的> | 细化 <topic> | 派 <topic> <task> | 进展 
 
 把待细化条目和 caron 新说的事拆成草稿 Task：
 
-- 每个 Task 一个类别（research 调研 / review 审查 / dev 开发 / fix 修复 / test 测试 / retro 复盘）、一个中文标题、一段说明（要达成什么、范围、已知约束、交付物），用 `ocd task add <topic> --kind <类别> --title '…' --detail-file <文件> [--depends k1,k2]` 建。
-- 依赖只写真的要等的：要用到对方的结论或改动才算。
+- 每个 Task 一个类别（research 调研 / design 方案 / review 审查 / dev 开发 / fix 修复 / test 测试 / report 汇报 / retro 复盘）、一个中文标题、一段说明（要达成什么、范围、已知约束、交付物；report 再写读者和目的），用 `ocd task add <topic> --kind <类别> --title '…' --detail-file <文件> [--depends k1,k2]` 建。
+- 依赖写“要用到谁的结论或产出”：下游开工时自动读到这些上游的产出。只为了排先后、并不用对方产出的，不写依赖。
+- 不必一次拆完。常见的起步可以参考：新功能先 research 或直接 design；修 bug 先 research 定位再 fix；技术选型多条 research 并行后接 design；要对外讲的在对应节点后接 report。其余的等前面做完、看了结论再加。
 - 拆完删掉已经消化的条目（`ocd backlog rm`），把草稿清单列给 caron（编号、类别、标题、依赖），问要不要改、先派哪些。
 
 完成标准：每个条目要么变成了草稿，要么写明为什么不做；caron 看过清单。
@@ -41,10 +44,23 @@ caron 说"派 k2"或"都派"时，对每个要派的 Task：
 
 派完告诉 caron 派了哪些、各自对话的标题，然后结束这一轮。Task 对话会自己建 Task 事项、做完在 Topic 事项上留进展评论，不用你盯。
 
+## 推进
+
+Task 对话做完会发来“<task> 完成”，带着 `READY=` 和 `SUGGEST=`。收到后：
+
+1. `ocd topic show <topic>` 看最新状态，把 Topic 看板刷新到事项上（`ocd topic board <topic>` → `orca bot item set <Topic 事项> --description-file`）。
+2. **READY 里的草稿**（依赖已经都完成）：
+   - 标 `auto` 的（调研、方案、审查、测试、汇报）：直接按“派发 Task”派出，在回复里提一句；
+   - 标 `ask` 的（开发、修复、复盘）：在 Topic 事项上拍板，`--ask '<task> <类别>：<标题>，现在开始吗？'`，选项“开始 | 派给新对话”和“先不做 | 保留草稿”。
+3. **SUGGEST 里的建议**：已经有草稿覆盖的跳过；其余的在同一次拍板里问 caron 要不要加，一个建议一个选项（`'<类别>：<理由>'`），再加一个“暂时不加”，`--multi` 允许多选。caron 选中的建成草稿，依赖写刚完成的那个 Task，再按第 2 步的规则派或问。
+4. 刚完成的 Task 结论里有“需要重新设计”“有 N 个问题”这类遗留时，把它写进对应建议的说明里。
+
+caron 也可能直接在 Topic 对话里说“接着做 X”“k3 不做了”“在 k2 后面加一个汇报”：按他说的增删草稿（`ocd task add`、`ocd task edit`、`ocd task stop`），再按上面的规则派或问。
+
 ## 看进展
 
 1. `ocd topic show <topic>` 和 `orca bot item show <Topic 事项>`，汇总：哪些做完了（结论一句话、产出文件）、哪些在做、哪些在等 caron 拍板、哪些草稿可以派。
-2. 按刚做完的 Task 推荐下一步，每条说清理由：调研出了方案 → 审查或开发；审查之后 → 修复；开发之后 → 审查或测试；测试失败 → 修复；修复之后 → 回归测试或审查。caron 同意的建成草稿。
+2. 对已完成、还没有下游的 Task，按 shared/flow.json 的建议（`ocd task finish` 时输出过，也可以直接读那个文件）推荐下一步，每条说清理由；caron 同意的建成草稿。
 3. 输出 `ASK_ARCHIVE=yes` 时（所有 Task 都结束、7 天没有新动作），在 Topic 事项上拍板：`--ask '这个 Topic 归档吗？' --option '归档 | 记录保留，事项关闭' --option '继续推进 | 保持打开'`。
 
 ## 归档

@@ -7,9 +7,11 @@
 ## 组成
 
 ```
-skills/orca-dispatch-*/   各 skill 的 SKILL.md（目前有 orca-dispatch-topic）
+skills/orca-dispatch-*/   Topic 入口和 8 类 Task（调研、方案、审查、开发、修复、测试、汇报、复盘）的 SKILL.md 与参考文件
 shared/dispatch.md        各 skill 共用的约定：派发、被叫醒、拍板、回收、失败处理、交接
 shared/routing.json       模型分工表：每个角色派给哪个 agent、哪个模型、不可用时怎么办
+shared/flow.json          流转表：每类 Task 做完建议的下一步，以及哪些类别可以自动开始
+shared/survey.md          代码摸底的做法
 ocd/                      ocd 命令行工具：Topic 记录、模型选择、启动子 agent、回报检查、回收
 bot/SOUL.md               调度机器人的设定，安装时写进机器人主文件夹
 ```
