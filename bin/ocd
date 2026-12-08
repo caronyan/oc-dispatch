@@ -1,0 +1,4 @@
+#!/bin/sh
+# Entry point for the orca-dispatch command-line tool.
+here="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
+exec python3 -c "import sys; sys.path.insert(0, sys.argv[1]); from ocd.cli import main; sys.exit(main(sys.argv[2:]))" "$here" "$@"

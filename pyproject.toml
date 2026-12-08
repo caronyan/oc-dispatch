@@ -1,0 +1,11 @@
+[project]
+name = "oc-dispatch"
+version = "0.1.0"
+description = "Dispatch workflow on Orca: a resident bot owns Topics and Tasks and hands work to sub-agents"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["ocd", "tests"]
