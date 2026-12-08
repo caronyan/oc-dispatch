@@ -1,0 +1,18 @@
+{
+  "roles": {
+    "investigator": {"agent": "antigravity", "model": "gemini-4-neon", "fallback": "codex"},
+    "planner": {"agent": "antigravity", "model": "gemini-4-neon", "fallback": "codex"},
+    "reviewer": {"agent": "codex", "fallback": "ask"},
+    "side-reviewer": {"agent": "antigravity", "model": "gemini-4-neon", "fallback": "skip"},
+    "stress": {"agent": "codex", "fallback": "ask"},
+    "implementer": {"agent": "codex", "fallback": "ask"},
+    "fixer": {"agent": "codex", "fallback": "ask"},
+    "tester": {"agent": "codex", "fallback": "ask"},
+    "retro": {"agent": "codex", "fallback": "ask"}
+  },
+  "agents": {
+    "codex": {"isolation": "sandbox", "home": "~/.codex-api"},
+    "antigravity": {"isolation": "weak", "home": "~/.gemini/antigravity-cli"},
+    "claude": {"isolation": "weak", "home": "~/.claude"}
+  }
+}
