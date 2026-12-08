@@ -67,7 +67,7 @@ svg .arrowhead { fill: var(--quiet); }
 <main>
 
 <h1>orca-dispatch：基于 Orca 的派发工作流方案</h1>
-<div class="meta">2026-12-08 第二版 · 对照 Orca 1.4.293、现有 cc-herdr-dispatch 六个 skill 和本机现状 · 只是方案，没有改代码</div>
+<div class="meta">2026-12-08 第三版 · 对照 Orca 1.4.293、现有 cc-herdr-dispatch 六个 skill 和本机现状 · 第 0 阶段实测已完成</div>
 
 <p class="lead"><b>结论：</b>新写一套 <code>orca-dispatch-*</code>，直接绑定 Orca，不做兼容层。负责人由一个常驻的“调度机器人”担任：每个 Topic 和每个 Task 都是它名下的一个“事项”，待你拍板的事以选项按钮的形式出现在事项上，子 agent 自动挂在对应事项下。资源回收跟着事项走：事项关闭时，它名下的子 agent、工作区和分支一起回收，再加一道兜底扫描。自动任务全部做成可选项。</p>
 
@@ -86,7 +86,8 @@ svg .arrowhead { fill: var(--quiet); }
 <li><a href="#auto">可选的自动任务</a></li>
 <li><a href="#repo">新仓库和旧工作流的去留</a></li>
 <li><a href="#phases">分阶段计划与实测清单</a></li>
-<li><a href="#decisions">需要你定的事</a></li>
+<li><a href="#results">第 0 阶段实测结果</a></li>
+<li><a href="#decisions">已定的事</a></li>
 </ol>
 </div>
 
@@ -353,8 +354,35 @@ svg .arrowhead { fill: var(--quiet); }
 <li><b>全局规则里“派活”那一段</b>（herdr 终端、cc-herdr-dispatch-*）要改成调度机器人和 <code>orca-dispatch-*</code>，改之前先给你看改法。</li>
 </ul>
 
+<h2 id="results">第 0 阶段实测结果（2026-12-08）</h2>
+<p>以下都在本机 Orca 1.4.293 上实际跑过，不是读文档得出的。</p>
+<div class="table-wrap">
+<table>
+<tr><th>实测项</th><th>结果</th><th>对方案的影响</th></tr>
+<tr><td>Orca 默认怎么启动子 agent</td><td>Codex 带 <code>--dangerously-bypass-approvals-and-sandbox</code>，Antigravity 带 <code>--dangerously-skip-permissions</code>：都不受限制，能写任何地方、能联网</td><td>需要权限约束的子 agent 一律用自定义命令启动：先建终端，再把任务交给这个终端</td></tr>
+<tr><td>只读模式的 Codex</td><td>写不了仓库，但也连不上 Orca（报 runtime_access_denied），没法报告完成；它停下时 Orca 会通知主 agent“没报告就停了”，并附上最后的输出</td><td>不用真正的只读模式</td></tr>
+<tr><td>“只读”的替代做法</td><td>可写沙箱 + 放开联网 + 工作目录设在临时目录：能读仓库、写不了仓库、能向 Orca 报告完成</td><td>只读类子 agent 统一这样启动</td></tr>
+<tr><td>可写模式</td><td>可写沙箱 + 放开联网，工作目录是 Orca 新建的子工作区：只能改子工作区，写不了主仓库，能报告完成</td><td>任务卡、修复、反例测试、测试分片这样启动。终端联网一律放开（要连 Orca），旧方案里“写但不联网”这一档取消</td></tr>
+<tr><td>信任确认</td><td>Codex 第一次进入一个仓库会停在“信任这个文件夹吗”，Orca 不替它点；同一仓库的子工作区不会再问</td><td>每个仓库第一次派发时，由命令行工具自动确认一次</td></tr>
+<tr><td>做完、提问、返工</td><td>子 agent 报告完成会叫醒主 agent；提问会叫醒主 agent，回答后它在原会话里接着做；给已完成的子 agent 补派任务，会在同一个会话里接着做（会话编号不变）</td><td>主流程、提问、返工都可以直接用 Orca 编排</td></tr>
+<tr><td>子 agent 终端的关闭</td><td>Orca 自己启动的，报告完成约 2 分钟后自动关闭；用自定义命令启动的，Orca 不会关，停止命令也关不掉</td><td>自定义启动的子 agent，验收后由我们自己关终端</td></tr>
+<tr><td>子工作区</td><td>建在 <code>~/orca/workspaces/&lt;仓库&gt;/</code> 下；<code>orca worktree rm</code> 会删工作区，但不删分支</td><td>回收时自己删分支</td></tr>
+<tr><td>会话记录</td><td>子 agent 能报出自己的会话编号（Codex 是 <code>CODEX_THREAD_ID</code>，Antigravity 是 <code>ANTIGRAVITY_CONVERSATION_ID</code>）；<code>codex delete --force &lt;编号&gt;</code> 能删掉会话，但会留下两个零散小文件</td><td>回报里必须带会话编号；回收时按编号删会话，再补删零散文件</td></tr>
+<tr><td>回报语言</td><td>任务说明用中文写，Antigravity 仍然用英文回报</td><td>任务说明里明确要求“用中文回报”</td></tr>
+<tr><td>模型</td><td>Orca 的模型列表里有 <code>gemini-4-neon</code></td><td>调研员默认模型可用</td></tr>
+<tr><td>机器人加载 skill</td><td>机器人对话能用 <code>~/.claude/skills</code> 下的全部 skill，能读任意仓库；工作目录是 <code>~/.orca/bots/bot</code>，项目规则文件不会自动加载</td><td>甲方案成立；Task 对话开工先读项目规则文件</td></tr>
+<tr><td>机器人派发与合并</td><td>机器人起子 agent 时带上事项编号，子 agent 自动挂到事项上，事项自动从“计划中”变成“进行中”；机器人能在子工作区提交，并用临时工作区把提交压缩合入新分支，不碰 main</td><td>dev 的合并方式照旧，集成分支用临时工作区操作</td></tr>
+<tr><td>事项关闭</td><td>子 agent 释放后，事项不用强制就能关闭</td><td>回收完再关闭事项，顺序固定</td></tr>
+<tr><td>新对话与转交</td><td>机器人能给自己开新对话（约 20 秒出现）；事项能转给自己的另一个对话，之后有关这个事项的消息都送到那个对话</td><td>“每个 Task 一个对话”可行</td></tr>
+<tr><td>拍板按钮</td><td>事项设成“需要你”后，侧栏显示“1 need you”；打开事项能看到问题、选项按钮（推荐项标“Suggested”）和“其他”输入框，对话输入框里也自动填好推荐项。点了“选项乙”之后，负责的对话立刻被叫醒，留言“收到选择：选项乙”并关闭事项</td><td>待决项整个换成事项的拍板，不再需要自己的界面和回答钩子</td></tr>
+<tr><td>提问被提前误报</td><td>用“提问”方式交给机器人一件要等子 agent 的活时，机器人等待期间结束一轮，提问方会先收到一条“它没回答就结束了”，之后才收到正式答复</td><td>派发 Task 用“移交”方式，进展写在事项上，不用“提问”方式</td></tr>
+<tr><td>Antigravity 会话清理</td><td>没有删除命令；会话存放在 <code>~/.gemini/antigravity-cli</code> 下按会话编号命名的目录里</td><td>回收时按编号删目录，第 1 阶段确认删干净的范围</td></tr>
+</table>
+</div>
+<p><b>结论：</b>甲方案（调度机器人当负责人）的前提全部成立。还没测的两项放到第 1 阶段：机器人用自定义命令起子 agent 并挂到事项上（文档写明支持）；手机上看事项和点按钮（要先配对 Orca Mobile）。</p>
+
 <h2 id="phases">13. 分阶段计划与实测清单</h2>
-<h3>第 0 阶段：实测</h3>
+<h3>第 0 阶段：实测（已完成，结果见上一节）</h3>
 <p>需要你点一次“创建机器人”的确认卡片，其余我来做。</p>
 <ol>
 <li>机器人对话能不能加载你本机的 skill，能不能读项目规则文件。</li>
@@ -376,10 +404,11 @@ svg .arrowhead { fill: var(--quiet); }
 <h3>第 4 阶段（可选）：自动任务</h3>
 <p>你想开哪个再开哪个。</p>
 
-<h2 id="decisions">14. 需要你定的事</h2>
+<h2 id="decisions">14. 已定的事</h2>
+<p>2026-12-08 caron 确认全部按下表的推荐执行。</p>
 <div class="table-wrap">
 <table>
-<tr><th>事项</th><th>我的推荐</th><th>不这样做的后果</th></tr>
+<tr><th>事项</th><th>决定</th><th>不这样做的后果</th></tr>
 <tr><td>集成方式</td><td>甲：调度机器人当负责人，第 0 阶段实测不通再退回乙</td><td>直接选乙：自己要写的东西更多，拍板没有按钮</td></tr>
 <tr><td>回收规则</td><td>批准“可以直接删的那一类直接删”</td><td>每个 Task 收尾都要停下来问你</td></tr>
 <tr><td>新仓库</td><td>新开 <code>orca-dispatch</code> 仓库</td><td>放在 cc-dispatcher 里也行，新旧代码会混在一起</td></tr>
@@ -387,7 +416,7 @@ svg .arrowhead { fill: var(--quiet); }
 <tr><td>开发做完怎么交付</td><td>沿用本地快进合并、不推送</td><td>改成开 PR 的话，正好能用可选的 PR 跟进</td></tr>
 </table>
 </div>
-<div class="ok">这五件定了，我就开始第 0 阶段。那时需要你点一次“创建机器人”的确认。</div>
+<div class="ok">第 0 阶段已完成，下一步是第 1 阶段：新仓库的自动检查、共用约定、模型分工表、命令行工具、orca-dispatch-topic 和调度机器人的设定。</div>
 
 </main>
 </body>
