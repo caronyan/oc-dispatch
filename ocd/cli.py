@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable
 
-from . import bots, flow, gc, launch, report, retro, route, snapshot
+from . import bots, flow, gc, launch, report, retro, route, snapshot, ui
 from .runner import CommandError, Runner, SubprocessRunner
 from .store import KINDS, Store, StoreError, Topic
 
@@ -216,6 +216,11 @@ def cmd_bot(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         print(line)
 
 
+def cmd_chat(store: Store, runner: Runner, args: argparse.Namespace) -> None:
+    for title in args.title:
+        _emit(chat=f"{title}:{ui.close_chat(runner, title)}")
+
+
 def cmd_owner(store: Store, runner: Runner, args: argparse.Namespace) -> None:
     _emit(bot=route.owner(args.kind))
 
@@ -380,6 +385,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--agent", choices=("claude", "antigravity"))
     sp.add_argument("--soul")
 
+    sp = sub.add_parser("chat", help="close finished chats in Orca's window (brings Orca to the front briefly)")
+    sp.add_argument("op", choices=("close",))
+    sp.add_argument("--title", action="append", required=True, help="text in the chat's sidebar title; repeatable")
+
     sp = sub.add_parser("owner", help="the bot that coordinates a Task kind, or the Topic itself")
     sp.add_argument("kind", choices=("topic", *KINDS))
 
@@ -404,7 +413,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS: dict[str, Callable[[Store, Runner, argparse.Namespace], None]] = {
     "topic": cmd_topic, "backlog": cmd_backlog, "task": cmd_task, "route": cmd_route,
-    "worker": cmd_worker, "gc": cmd_gc, "snapshot": cmd_snapshot, "retro": cmd_retro, "owner": cmd_owner, "bot": cmd_bot,
+    "worker": cmd_worker, "gc": cmd_gc, "snapshot": cmd_snapshot, "retro": cmd_retro, "owner": cmd_owner, "bot": cmd_bot, "chat": cmd_chat,
 }
 
 

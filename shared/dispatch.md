@@ -91,7 +91,7 @@ ocd task waiting <topic> <task>
 2. 产出写成文件放进 Task 目录（`ocd task start` 输出的 `DIR=`），或者在结束时用 `--artifact` 带上：`ocd task finish <topic> <task> --conclusion-file <结论> --artifact <文件> ...`。工作区和临时目录里的产出会被复制进 Task 目录，回收后下游仍然读得到。结论写成下游 Task 能直接用的样子：先一句话结论，再列关键依据和遗留问题。
 3. `orca bot item done <Task 事项> --note '<一句话结论>'`。
 4. **交还 Topic 对话推进**：把一句话结论和 `ocd task finish` 输出的 `READY=`（可以开始的草稿和它们是否自动开始）、`SUGGEST=`（建议的下一步）发给 Topic 对话，由它更新 Topic 看板、派下一步：`orca orchestration send --to bot:<ocd owner topic> --chat <Topic 对话> --type handoff --subject '<task> 完成' --body '<一句话结论>；READY=…；SUGGEST=…'`。
-5. 在你自己的对话里给 caron 一段简短总结：做成了什么、产出在哪、建议的下一步。这个对话到此结束，Topic 对话会替你关掉它。
+5. 在你自己的对话里给 caron 一段简短总结：做成了什么、产出在哪、建议的下一步。这个对话到此结束，Topic 归档时会被一起关掉。
 
 被别的 skill 调用时（比如 dev 调用 test），你在调用方的对话里运行：用 `ocd task add` 在同一个 Topic 下建自己的 Task（说明里写“由 <调用方 task> 调用”）并 `ocd task start`，不建事项、不做第 3、4 步，结论直接交还调用方。
 

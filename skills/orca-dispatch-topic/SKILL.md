@@ -49,12 +49,11 @@ caron 说"派 k2"或"都派"时，对每个要派的 Task：
 Task 对话做完会发来“<task> 完成”，带着 `READY=` 和 `SUGGEST=`。收到后：
 
 1. `ocd topic show <topic>` 看最新状态，把 Topic 看板刷新到事项上（`ocd topic board <topic>` → `orca bot item set <Topic 事项> --description-file`），在 Topic 事项上评论“<task> 完成：<一句话结论>”。
-2. **关掉做完的 Task 对话**：按“关闭对话”一节关掉发来“完成”的那个对话。
-3. **READY 里的草稿**（依赖已经都完成）：
+2. **READY 里的草稿**（依赖已经都完成）：
    - 标 `auto` 的（调研、方案、审查、测试、汇报）：直接按“派发 Task”派出，在回复里提一句；
    - 标 `ask` 的（开发、修复、复盘）：在 Topic 事项上拍板，`--ask '<task> <类别>：<标题>，现在开始吗？'`，选项“开始 | 派给新对话”和“先不做 | 保留草稿”。
-4. **SUGGEST 里的建议**：已经有草稿覆盖的跳过；其余的在同一次拍板里问 caron 要不要加，一个建议一个选项（`'<类别>：<理由>'`），再加一个“暂时不加”，`--multi` 允许多选。caron 选中的建成草稿，依赖写刚完成的那个 Task，再按第 3 步的规则派或问。
-5. 刚完成的 Task 结论里有“需要重新设计”“有 N 个问题”这类遗留时，把它写进对应建议的说明里。
+3. **SUGGEST 里的建议**：已经有草稿覆盖的跳过；其余的在同一次拍板里问 caron 要不要加，一个建议一个选项（`'<类别>：<理由>'`），再加一个“暂时不加”，`--multi` 允许多选。caron 选中的建成草稿，依赖写刚完成的那个 Task，再按第 2 步的规则派或问。
+4. 刚完成的 Task 结论里有“需要重新设计”“有 N 个问题”这类遗留时，把它写进对应建议的说明里。
 
 caron 也可能直接在 Topic 对话里说“接着做 X”“k3 不做了”“在 k2 后面加一个汇报”：按他说的增删草稿（`ocd task add`、`ocd task edit`、`ocd task stop`），再按上面的规则派或问。
 
@@ -69,7 +68,7 @@ caron 也可能直接在 Topic 对话里说“接着做 X”“k3 不做了”�
 1. `ocd gc --topic <topic>`：`SAFE` 的 `--apply`，`ASK` 的先拍板问 caron。
 2. `ocd topic archive <topic>`；被拒时按输出处理（还有打开的 Task、没回收的子 agent）。
 3. `orca bot item done <Topic 事项> --note '<一句话总结达成了什么>'`。
-4. 还开着的 Task 对话按“关闭对话”一节关掉，Topic 对话自己留着，直到 caron 说不要了。
+4. 按“关闭对话”一节关掉这个 Topic 的全部 Task 对话；Topic 对话自己留着，直到 caron 说不要了。
 
 完成标准：Topic 事项已关闭，`ocd gc --topic <topic>` 没有任何条目。
 
@@ -79,4 +78,10 @@ caron 说“清理”时：`ocd gc`，`SAFE` 的 `--apply`，`ASK` 的逐条拍�
 
 ## 关闭对话
 
-Orca 没有关闭对话的命令，要用界面操作（`orca computer`）完成。具体做法第 3 阶段确定后补上；在那之前，把要关的对话标题列给 caron。
+Topic 归档时一起关，不在每个 Task 做完时关（关对话要把 Orca 调到前台几秒，caron 选择每个 Topic 只打扰一次）。Task 对话的标题都以 `<topic>·<task>` 开头，按这个前缀关：
+
+```
+ocd chat close --title '<topic>·k1' --title '<topic>·k2' ...
+```
+
+每个输出 `closed`（已关）、`absent`（侧栏里已经没有）或 `failed`（没关成，把标题告诉 caron）。它只在确认当前标签页就是那个对话之后才关，不会误关别的。
