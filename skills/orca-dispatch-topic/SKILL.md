@@ -14,9 +14,10 @@ argument-hint: "[新建 <目的> | 细化 <topic> | 派 <topic> <task> | 进展 
 ## 新建 Topic
 
 1. 从 caron 的话里整理出：标题（10 个字左右）、目的（一两句）、怎样算达成（一句可以判断的话）、主要涉及的仓库路径。缺“怎样算达成”或仓库时，问他一句，其余的你来拟。
-2. 建 Topic 事项：`orca bot item add --title 'Topic：<标题>' --description '<目的>' --done-means '<怎样算达成>' --status planned`，记下编号。
-3. 建记录：`ocd topic new --title '<标题>' --purpose '<目的>' --done-signal '<怎样算达成>' --repo <仓库路径> --item <事项编号> --chat <你的对话编号>`。
-4. caron 当场说了要做的事，记成待细化条目（`ocd backlog add <topic> --text '…'`）；明确到能直接派的，直接按"细化"建草稿。
+2. 你在主对话里时，先给这个 Topic 开自己的对话：`orca orchestration send --to bot:调度 --type handoff --chat new --subject 'Topic：<标题>' --body '用 orca-dispatch-topic 新建 Topic：<标题>、目的、怎样算达成、仓库，以及 caron 当场说要做的事'`，告诉 caron 去那个对话里接着聊，这一节到此结束；后面的步骤由 Topic 对话来做。
+3. 建 Topic 事项：`orca bot item add --title 'Topic：<标题>' --description '<目的>' --done-means '<怎样算达成>' --status planned`，记下编号。
+4. 建记录：`ocd topic new --title '<标题>' --purpose '<目的>' --done-signal '<怎样算达成>' --repo <仓库路径> --item <事项编号> --chat <你的对话编号>`。
+5. caron 当场说了要做的事，记成待细化条目（`ocd backlog add <topic> --text '…'`）；明确到能直接派的，直接按"细化"建草稿。
 
 完成标准：`ocd topic show <topic>` 能看到目的、达成信号、仓库和事项编号。
 
@@ -51,7 +52,7 @@ caron 说"派 k2"或"都派"时，对每个要派的 Task：
 1. `ocd gc --topic <topic>`：`SAFE` 的 `--apply`，`ASK` 的先拍板问 caron。
 2. `ocd topic archive <topic>`；被拒时按输出处理（还有打开的 Task、没回收的子 agent）。
 3. `orca bot item done <Topic 事项> --note '<一句话总结达成了什么>'`。
-4. Task 对话不再需要：在 caron 同意后关掉它们（侧栏对话列表里关闭），Topic 对话自己留着，直到 caron 说不要了。
+4. 告诉 caron 这个 Topic 的 Task 对话（标题列出来）已经用不上了，他想清掉的话在侧栏关闭；Orca 没有关闭对话的命令。
 
 完成标准：Topic 事项已关闭，`ocd gc --topic <topic>` 没有任何条目。
 

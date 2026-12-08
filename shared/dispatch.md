@@ -8,7 +8,7 @@ orca-dispatch-* 各 skill 共用的做法。SKILL.md 只写各自特有的部分
 
 ## 开工
 
-1. 你的对话编号：`orca bot chats --bot 调度` 里标 `(current)` 的那一行。
+1. 你的对话编号：`orca bot chats` 里标 `(this chat)` 的那一行（`(current)` 标的是主对话）。
 2. 读 Task：`ocd topic show <topic>`，带 `--json` 看完整记录。
 3. **读项目规则**：你的工作目录是机器人主文件夹，项目的 `CLAUDE.md`、`AGENTS.md` 不会自动加载。打开 Topic 记录里 `repo` 指向的仓库根目录下这两个文件（存在的话）并照做；子 agent 在项目里运行，会自己加载。
 
@@ -61,6 +61,7 @@ ocd task waiting <topic> <task>
 1. 子 agent 的结论已采信，或它的改动已经压缩合入：`ocd worker release <topic> <task> <调用名>`。它会关掉终端，删掉临时目录、子工作区、分支和这个子 agent 的会话记录。
    - 子工作区里还有没合入的改动时，它会拒绝。已经压缩合入就加 `--merged`（git 看不出压缩合入）；确定不要了就加 `--discard`。
    - 搁置等 caron 定去路的子 agent，先不回收。
+   - 回收后 `orca orchestration worker-show` 可能仍显示 `terminalState=retained`、`liveness=unverifiable`：那是自定义终端的记录状态，以 `ocd worker release` 的输出和 `orca terminal list` 为准。
 2. 所有子 agent 都回收完，再 `ocd task finish`，然后 `orca bot item done <事项>`。Orca 发现事项下还有活着的子 agent 时会拒绝关闭，这时回到第 1 步。
 3. 兜底：`ocd gc` 列出没人管的子 agent、工作区、临时目录；标 `SAFE` 的用 `ocd gc --apply` 删，标 `ASK` 的（有没合入的改动）在 Topic 事项上用拍板问 caron，每条给"删"和"留"。
 

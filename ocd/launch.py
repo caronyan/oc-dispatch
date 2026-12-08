@@ -5,7 +5,8 @@ Codex in its read-only sandbox cannot reach Orca to report. So every worker gets
 terminal with an explicit command, and the task is handed to that terminal:
 
 - read:  Codex in its workspace-write sandbox with network on (to reach Orca), working in a
-         scratch directory; the repo is readable, not writable.
+         scratch directory; the repo is readable, not writable. Its terminal is hosted on the
+         scratch folder project (see scratch_host).
 - write: the same sandbox in a new child worktree; only that worktree is writable.
 - Antigravity and Claude have no sandbox ("weak"): they run in the same directory a Codex
   worker would, bound only by the task's rules.
@@ -23,7 +24,10 @@ from .route import Choice
 from .runner import Runner, check, orca_json
 from .store import Store, Topic, Worker
 
-TRUST_PROMPT = "Trust this folder"
+# The one-time "trust this folder?" screens, whose first option is "trust": Codex asks once per
+# repo, Antigravity once per directory (so every scratch dir).
+TRUST_PROMPTS = ("Trust this folder", "Do you trust the contents of this project")
+SCRATCH_NAME = "派发临时目录"
 SESSION_ENV = {"codex": "CODEX_THREAD_ID", "antigravity": "ANTIGRAVITY_CONVERSATION_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
 
 
@@ -49,6 +53,24 @@ def find_repo(runner: Runner, repo_path: str) -> RepoHost:
                     return RepoHost(rid, str(wt["id"]), want)
             raise LaunchError(f"Orca knows repo {want} but lists no main workspace for it")
     raise LaunchError(f"{want} is not an Orca project; add it with `orca repo add --path {want}`")
+
+
+def scratch_host(store: Store, runner: Runner) -> str:
+    """The Orca folder workspace that hosts read workers' terminals.
+
+    Read workers run outside every repo; hosting their terminals on a repo's workspace would
+    make Orca attach that repo's open pull requests to them, which then blocks closing the item.
+    """
+    root = store.home / "scratch"
+    root.mkdir(parents=True, exist_ok=True)
+    want = str(root.resolve())
+    for repo in orca_json(runner, ["repo", "list"]).get("repos", []):
+        if str(Path(repo.get("path", "")).resolve()) == want:
+            return f"{repo['id']}::{repo['path']}"
+    added = orca_json(runner, ["repo", "add", "--path", want, "--kind", "folder"])["repo"]
+    host = f"{added['id']}::{added['path']}"
+    runner.run(["orca", "worktree", "set", "--worktree", f"id:{host}", "--display-name", SCRATCH_NAME, "--json"])
+    return host
 
 
 def agent_command(choice: Choice, workdir: str, reports_dir: str, effort: str) -> str:
@@ -95,12 +117,12 @@ def report_rules(choice: Choice, report: str, schema: str | None) -> str:
     return "\n".join(lines)
 
 
-def wait_ready(runner: Runner, handle: str, accept_trust: bool) -> None:
-    """Wait for the agent's prompt; answer Codex's one-time folder trust question for it."""
+def wait_ready(runner: Runner, handle: str) -> None:
+    """Wait for the agent's prompt, answering a one-time folder trust question on the way."""
     for _ in range(3):
         runner.run(["orca", "terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "45000", "--json"])
         screen = runner.run(["orca", "terminal", "read", "--terminal", handle, "--screen"]).out
-        if accept_trust and TRUST_PROMPT in screen:
+        if any(p in screen for p in TRUST_PROMPTS):
             check(runner, ["orca", "terminal", "send", "--terminal", handle, "--enter", "--json"])
             time.sleep(2)
             continue
@@ -116,7 +138,6 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
     if mode not in ("read", "write"):
         raise LaunchError("mode is read or write")
-    host = find_repo(runner, repo_path or topic.repo)
     reports_dir = store.task_dir(topic.id, task_id) / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     report = str(reports_dir / f"{call}.json")
@@ -127,8 +148,9 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         scratch = store.home / "scratch" / slug
         scratch.mkdir(parents=True, exist_ok=True)
         worker.scratch = str(scratch)
-        workdir, term_host = str(scratch), host.worktree_id
+        workdir, term_host = str(scratch), scratch_host(store, runner)
     else:
+        host = find_repo(runner, repo_path or topic.repo)
         created: dict[str, Any] = orca_json(runner, [
             "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
             "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip"])["worktree"]
@@ -136,15 +158,14 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         worker.worktree_path = str(created["path"])
         worker.branch = str(created.get("branch", "")).removeprefix("refs/heads/")
         worker.base = str(created.get("head", ""))
-        workdir, term_host = worker.worktree_path, f"id:{worker.worktree}"
+        workdir, term_host = worker.worktree_path, worker.worktree
 
     command = agent_command(choice, workdir, str(reports_dir), effort)
-    term = orca_json(runner, ["terminal", "create", "--worktree", term_host if term_host.startswith("id:") else f"id:{term_host}",
-                              "--title", slug, "--command", command])
+    term = orca_json(runner, ["terminal", "create", "--worktree", f"id:{term_host}", "--title", slug, "--command", command])
     worker.terminal = str(term["terminal"]["handle"])
     # Record the worker before anything else can fail, so `ocd gc` finds what was created.
     store.add_worker(topic, task_id, worker)
-    wait_ready(runner, worker.terminal, accept_trust=choice.agent == "codex")
+    wait_ready(runner, worker.terminal)
 
     spec_file = store.task_dir(topic.id, task_id) / f"{call}.spec.md"
     spec_file.write_text(spec.rstrip() + "\n" + report_rules(choice, report, schema) + "\n", encoding="utf-8")

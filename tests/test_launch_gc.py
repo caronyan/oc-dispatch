@@ -19,6 +19,7 @@ def orca_repo(r: FakeRunner) -> None:
     r.on(["orca", "worktree", "list"], ok({"worktrees": [{"id": f"R1::{REPO}", "path": REPO, "isMainWorktree": True}]}))
     r.on(["orca", "terminal", "create"], ok({"terminal": {"handle": "term_1"}}))
     r.on(["orca", "orchestration", "worker-start"], ok({"dispatchId": "ctx_1"}))
+    r.on(["orca", "repo", "add"], lambda a: ok({"repo": {"id": "S1", "path": a[a.index("--path") + 1]}}))
 
 
 class LaunchTest(unittest.TestCase):
@@ -59,6 +60,22 @@ class LaunchTest(unittest.TestCase):
         self.assertTrue(Path(w.scratch).is_dir())
         saved = self.store.worker(self.store.load("t1"), "k1", "code")
         self.assertEqual((saved.dispatch, saved.terminal), ("ctx_1", "term_1"))
+        # The terminal lives in the scratch folder project, never on the repo's workspace,
+        # so Orca does not attach the repo's open pull requests to a read worker.
+        term = r.called("orca", "terminal", "create")[0]
+        host = term[term.index("--worktree") + 1]
+        self.assertTrue(host.startswith("id:S1::"), host)
+        self.assertTrue(r.called("orca", "worktree", "set"))
+
+    def test_antigravity_trust_screen_is_answered_too(self) -> None:
+        r = FakeRunner()
+        orca_repo(r)
+        screens = iter(["Do you trust the contents of this project?\n> Yes, I trust this folder", "ready"])
+        r.on(["orca", "terminal", "read"], lambda _a: text(next(screens)))
+        launch.launch(self.store, r, self.topic, "k1", call="web", role="investigator",
+                      choice=Choice("investigator", "antigravity", "gemini-4-neon", "weak"), mode="read",
+                      spec="s", title="s")
+        self.assertEqual(len(r.called("orca", "terminal", "send")), 1)
 
     def test_write_launch_creates_a_child_worktree(self) -> None:
         r = FakeRunner()
