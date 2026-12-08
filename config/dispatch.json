@@ -1,5 +1,8 @@
 {
-  "说明": "派发工作流的分工表：改这里即可，ocd 每次运行都重新读取。bots 是负责人机器人（模型在 Orca 的机器人设置里生效，这里记录约定）；agents 是子 agent 的默认模型和推理档位；topic 和 tasks 写每类 Task 由哪个机器人负责、派哪些子 agent（角色 → agent，可单独写 model/effort 覆盖默认）、是否自动开始（auto 自动 / ask 先问 caron）、做完建议的下一步。fallback：agent 不可用时换成谁，ask 表示问 caron，skip 表示跳过这个角色。",
+  "说明": "派发工作流的分工表：改这里即可，ocd 每次运行都重新读取。bots 是负责人机器人（模型在 Orca 的机器人设置里生效，这里记录约定）；agents 是子 agent 的默认模型和推理档位；topic 和 tasks 写每类 Task 由哪个机器人负责、派哪些子 agent（角色 → agent，可单独写 model/effort 覆盖默认）、是否自动开始（auto 自动 / ask 先问 caron）、做完建议的下一步。fallback：agent 不可用时换成谁，ask 表示问 caron，skip 表示跳过这个角色。 limits.workers：所有 Topic 合计同时运行的子 agent 上限，满了的派发会排队，有空位时通知排队的 Task 对话。",
+  "limits": {
+    "workers": 6
+  },
   "bots": {
     "CC": {
       "agent": "claude",

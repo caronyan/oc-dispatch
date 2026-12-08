@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import queue
 from .route import agent_home
 from .runner import CommandError, Runner, orca_json
 from .store import ENDED, Store, Topic, Worker
@@ -93,8 +94,8 @@ def release(store: Store, runner: Runner, topic: Topic, task_id: str, call: str,
             if worker.worktree_path and Path(worker.worktree_path).exists():
                 raise ReleaseError(f"could not remove worktree {worker.worktree_path}: {err}") from err
     if worker.branch:
-        repo = topic.repo or store.home
-        res = runner.run(["git", "-C", str(repo), "branch", "-D", worker.branch])
+        repo = worker.repo or topic.repo_of(task_id)
+        res = runner.run(["git", "-C", repo, "branch", "-D", worker.branch])
         if res.code == 0:
             done.append(f"branch {worker.branch}")
     if worker.scratch and Path(worker.scratch).exists():
@@ -103,6 +104,7 @@ def release(store: Store, runner: Runner, topic: Topic, task_id: str, call: str,
     done += delete_session(runner, worker.agent, worker.session)
     worker.released = True
     store.save(topic)
+    done += [f"slot announced to {told}" for told in queue.announce(store, runner)]
     return done
 
 
@@ -135,10 +137,11 @@ def sweep(store: Store, runner: Runner, topic_id: str = "") -> SweepReport:
     known_scratch: set[str] = set()
     repos: set[str] = set()
     for topic in topics:
-        if topic.repo:
-            repos.add(topic.repo)
+        repos.update(topic.repos)
         for task in topic.tasks.values():
             for w in task.workers:
+                if w.repo:
+                    repos.add(w.repo)
                 if w.worktree_path:
                     known_worktrees.add(str(Path(w.worktree_path).resolve()) if Path(w.worktree_path).exists() else w.worktree_path)
                 if w.scratch:

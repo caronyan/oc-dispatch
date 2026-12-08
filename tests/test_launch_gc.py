@@ -26,7 +26,7 @@ class LaunchTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.tmp.name) / "home")
-        self.topic = self.store.new_topic("t", "p", "d", repo=REPO)
+        self.topic = self.store.new_topic("t", "p", "d", repos=[REPO])
         self.store.add_task(self.topic, "research", "调研")
         self.store.start_task(self.topic, "k1", item=7)
 
@@ -128,7 +128,7 @@ class GcTest(unittest.TestCase):
         self.old_home = os.environ.get("HOME")
         os.environ["HOME"] = str(root / "userhome")
         self.store = Store(root / "home")
-        self.topic = self.store.new_topic("t", "p", "d", repo=REPO)
+        self.topic = self.store.new_topic("t", "p", "d", repos=[REPO])
         self.store.add_task(self.topic, "dev", "开发")
         self.store.start_task(self.topic, "k1")
         self.wt = root / "wt"

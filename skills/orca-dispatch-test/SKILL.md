@@ -34,7 +34,7 @@ argument-hint: "<topic> <task> | 被调用时：<范围 | full> --target <工作
 
 ### 1. 定范围
 
-- **目标**：被调用时是调用方给的工作区或分支；单独的 Task 默认是 Topic 仓库的工作区。冻结快照：`ocd snapshot --repo <目标>` 得到 `SNAP`，所有分片都从它拉出（`--base <SNAP>`），目标本身不被测试产物弄脏。
+- **目标**：被调用时是调用方给的工作区或分支；单独的 Task 默认是这个 Task 所在仓库（`REPO=`）的工作区。冻结快照：`ocd snapshot --repo <目标>` 得到 `SNAP`，所有分片都从它拉出（`--base <SNAP>`），目标本身不被测试产物弄脏。
 - **找命令**，按可信度从高到低：调用方给的命令 → 上游的 `test-plan.md`、`survey.md`、任务卡的验收命令 → CI 配置（`.github/workflows/` 等）→ 项目脚本（`package.json`、`Makefile`、`pyproject.toml`）。只读相关片段。
 - **全量**：CI 里的测试任务，按套件分开。**局部**：把改动（`git diff --stat <base>..<SNAP>`）映射到同模块测试、引用了改动模块的测试，以及测试框架的关联模式（`vitest related`、`pytest <目录>`、`go test ./<包>/...`）。
 - 改动的行为没有测试覆盖，并且调用方要求补测或缺口明显时，加一个**补测分片**。

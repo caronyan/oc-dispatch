@@ -33,6 +33,10 @@ def _text(args: argparse.Namespace, name: str) -> str | None:
     return value if value is None else str(value)
 
 
+def _repo(path: str) -> str:
+    return str(Path(path).expanduser().resolve())
+
+
 def _emit(**pairs: Any) -> None:
     for key, value in pairs.items():
         print(f"{key.upper()}={value}")
@@ -50,7 +54,7 @@ def cmd_topic(store: Store, runner: Runner, args: argparse.Namespace) -> None:
     op = args.op
     if op == "new":
         t = store.new_topic(args.title, _text(args, "purpose") or "", _text(args, "done_signal") or "",
-                            repo=str(Path(args.repo).expanduser().resolve()) if args.repo else "")
+                            repos=[_repo(r) for r in args.repo or []])
         if args.item is not None or args.chat:
             t.item, t.chat = args.item, args.chat or ""
             store.save(t)
@@ -65,22 +69,31 @@ def cmd_topic(store: Store, runner: Runner, args: argparse.Namespace) -> None:
             print(json.dumps(asdict(t), ensure_ascii=False, indent=2))
             return
         print(_topic_line(t))
-        print(f"目的：{t.purpose}\n怎样算达成：{t.done_signal}\n仓库：{t.repo or '-'}  对话：{t.chat or '-'}")
+        print(f"目的：{t.purpose}\n怎样算达成：{t.done_signal}\n仓库：{'、'.join(t.repos) or '-'}（第一个是主仓库）  对话：{t.chat or '-'}")
         for b in t.backlog:
             print(f"  [待细化 {b.id}] {b.text}")
         for task in t.tasks.values():
             deps = f" 依赖 {','.join(task.depends)}" if task.depends else ""
             live = len(task.live_workers())
-            print(f"  {task.id} {task.kind} {task.status}{deps} item={task.item or '-'} 子agent={live}  {task.title}")
+            where = f" 仓库={task.repo}" if task.repo else ""
+            print(f"  {task.id} {task.kind} {task.status}{deps}{where} item={task.item or '-'} 子agent={live}  {task.title}")
             if task.conclusion:
                 print(f"      结论：{task.conclusion}")
         if store.should_ask_archive(t, IDLE_DAYS):
             _emit(ask_archive="yes")
     elif op == "set":
         t = store.load(args.topic)
-        for name in ("title", "chat", "repo"):
+        for name in ("title", "chat"):
             if getattr(args, name):
                 setattr(t, name, getattr(args, name))
+        for path in args.add_repo or []:
+            if _repo(path) not in t.repos:
+                t.repos.append(_repo(path))
+        for path in args.remove_repo or []:
+            users = [k for k, task in t.tasks.items() if task.repo == _repo(path)]
+            if users:
+                raise StoreError(f"Tasks {', '.join(users)} work on {path}; move them first (`ocd task edit --repo`)")
+            t.repos = [r for r in t.repos if r != _repo(path)]
         if args.item is not None:
             t.item = args.item
         for name in ("purpose", "done_signal"):
@@ -120,11 +133,13 @@ def cmd_task(store: Store, runner: Runner, args: argparse.Namespace) -> None:
     t = store.load(args.topic)
     op = args.op
     if op == "add":
-        task = store.add_task(t, args.kind, args.title, _text(args, "detail") or "", _csv(args.depends))
+        task = store.add_task(t, args.kind, args.title, _text(args, "detail") or "", _csv(args.depends),
+                              repo=_repo(args.repo) if args.repo else "")
         _emit(task=task.id, status=task.status)
     elif op == "edit":
         task = store.edit_task(t, args.task, title=args.title, detail=_text(args, "detail"),
-                               kind=args.kind, depends=_csv(args.depends))
+                               kind=args.kind, depends=_csv(args.depends),
+                               repo=None if args.repo is None else (_repo(args.repo) if args.repo else ""))
         _emit(task=task.id)
     elif op == "ready":
         for task in store.ready(t):
@@ -140,7 +155,8 @@ def cmd_task(store: Store, runner: Runner, args: argparse.Namespace) -> None:
                 print(f"产出：{a}")
     elif op == "start":
         task = store.start_task(t, args.task, chat=args.chat or "", item=args.item)
-        _emit(task=task.id, status=task.status, dir=store.task_dir(t.id, task.id), detail=json.dumps(task.detail, ensure_ascii=False))
+        _emit(task=task.id, status=task.status, dir=store.task_dir(t.id, task.id), repo=t.repo_of(task.id) or "-",
+              detail=json.dumps(task.detail, ensure_ascii=False))
     elif op == "takeover":
         task = store.takeover(t, args.task, args.chat)
         _emit(task=task.id, chat=task.chat)
@@ -175,9 +191,13 @@ def cmd_worker(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         choice = route.resolve(runner, t.task(args.task).kind, args.role, agent=args.agent or "",
                                model=args.model or "", effort=args.effort or "")
         spec = _text(args, "spec") or ""
-        w = launch.launch(store, runner, t, args.task, call=args.call, role=args.role, choice=choice,
-                          mode=args.mode, spec=spec, title=args.title or args.call, schema=args.schema,
-                          repo_path=args.repo or "", base=args.base or "")
+        try:
+            w = launch.launch(store, runner, t, args.task, call=args.call, role=args.role, choice=choice,
+                              mode=args.mode, spec=spec, title=args.title or args.call, schema=args.schema,
+                              repo_path=args.repo or "", base=args.base or "")
+        except launch.Queued as q:
+            _emit(queued=q.call, position=q.position, why=str(q))
+            return
         _emit(call=w.call, agent=w.agent, model=w.model or "default", effort=choice.effort or "default", mode=w.mode, dispatch=w.dispatch,
               terminal=w.terminal, report=w.report, worktree=w.worktree_path or "-", branch=w.branch or "-")
         if choice.fallback_from:
@@ -268,7 +288,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--title", required=True)
     text_opt(sp, "purpose", required=True)
     text_opt(sp, "done_signal", required=True)
-    sp.add_argument("--repo")
+    sp.add_argument("--repo", action="append", help="a repo the Topic works on; repeatable, the first is the main one")
     sp.add_argument("--item", type=int)
     sp.add_argument("--chat")
     sp = topic.add_parser("list")
@@ -280,7 +300,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("topic")
     sp.add_argument("--title")
     sp.add_argument("--chat")
-    sp.add_argument("--repo")
+    sp.add_argument("--add-repo", action="append")
+    sp.add_argument("--remove-repo", action="append")
     sp.add_argument("--item", type=int)
     text_opt(sp, "purpose")
     text_opt(sp, "done_signal")
@@ -305,6 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--title", required=True)
     text_opt(sp, "detail")
     sp.add_argument("--depends")
+    sp.add_argument("--repo", help="the repo this Task works on, one of the Topic's (default: the main one)")
     sp = task.add_parser("edit")
     sp.add_argument("topic")
     sp.add_argument("task")
@@ -312,6 +334,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--title")
     text_opt(sp, "detail")
     sp.add_argument("--depends", help="comma list; empty string clears")
+    sp.add_argument("--repo", help="one of the Topic's repos; empty string means the main one")
     sp = task.add_parser("ready")
     sp.add_argument("topic")
     sp = task.add_parser("inputs")

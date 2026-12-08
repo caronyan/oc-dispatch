@@ -15,7 +15,7 @@ ocd/                      ocd 命令行工具：Topic 记录、模型选择、�
 bot/CC.md、bot/Neon.md    两个机器人的设定，安装时写进各自的主文件夹（Claude 机器人另写一份精简配置）
 ```
 
-Topic 记录放在两个机器人共用的 `~/.ocd/`（`OCD_HOME` 可改）。
+Topic 记录放在两个机器人共用的 `~/.ocd/`（`OCD_HOME` 可改）。一个 Topic 可以涉及多个仓库，每个 Task 只改其中一个。所有 Topic 合计同时运行的子 agent 有上限（分工表里的 `limits.workers`，默认 6），满了的派发排队，有空位时自动通知。
 
 ## 安装
 

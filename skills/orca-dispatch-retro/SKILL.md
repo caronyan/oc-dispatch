@@ -21,7 +21,7 @@ ocd retro digest --days <N，默认 14> --out <DIR>/digest.md
 
 ## 2. 派发复盘员
 
-按 [references/reviewer.md](references/reviewer.md) 写 `<DIR>/review-prompt.md`，仓库路径列表取这些 Task 所属 Topic 的 `repo`。同一份提示同时派给两位复盘员：
+按 [references/reviewer.md](references/reviewer.md) 写 `<DIR>/review-prompt.md`，仓库路径列表取这些 Task 所属 Topic 的全部仓库（`ocd topic show` 里的“仓库”一行）。同一份提示同时派给两位复盘员：
 
 ```
 ocd worker launch <topic> <task> --call review --role retro --mode read \

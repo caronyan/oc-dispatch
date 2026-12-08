@@ -15,10 +15,10 @@ Task 之间怎么接没有固定流程：每个 Task 做完，`ocd` 按分工表
 
 ## 新建 Topic
 
-1. 从 caron 的话里整理出：标题（10 个字左右）、目的（一两句）、怎样算达成（一句可以判断的话）、主要涉及的仓库路径。缺“怎样算达成”或仓库时，问他一句，其余的你来拟。
+1. 从 caron 的话里整理出：标题（10 个字左右）、目的（一两句）、怎样算达成（一句可以判断的话）、涉及的仓库路径（可以有多个，最主要的放第一个）。缺“怎样算达成”或仓库时，问他一句，其余的你来拟。
 2. 你在主对话里时（或者你不是 Topic 的负责人机器人），先给这个 Topic 开自己的对话：`orca orchestration send --to bot:<ocd owner topic> --type handoff --chat new --subject 'Topic：<标题>' --body '用 orca-dispatch-topic 新建 Topic：<标题>、目的、怎样算达成、仓库，以及 caron 当场说要做的事'`，告诉 caron 去那个对话里接着聊，这一节到此结束；后面的步骤由 Topic 对话来做。
 3. 建 Topic 事项：`orca bot item add --title 'Topic：<标题>' --description '<目的>' --done-means '<怎样算达成>' --status planned`，记下编号。
-4. 建记录：`ocd topic new --title '<标题>' --purpose '<目的>' --done-signal '<怎样算达成>' --repo <仓库路径> --item <事项编号> --chat <你的对话编号>`。
+4. 建记录：`ocd topic new --title '<标题>' --purpose '<目的>' --done-signal '<怎样算达成>' --repo <主仓库> [--repo <其他仓库> ...] --item <事项编号> --chat <你的对话编号>`。
 5. caron 当场说了要做的事，记成待细化条目（`ocd backlog add <topic> --text '…'`）；明确到能直接派的，直接按"细化"建草稿。
 
 完成标准：`ocd topic show <topic>` 能看到目的、达成信号、仓库和事项编号。
@@ -27,7 +27,7 @@ Task 之间怎么接没有固定流程：每个 Task 做完，`ocd` 按分工表
 
 把待细化条目和 caron 新说的事拆成草稿 Task：
 
-- 每个 Task 一个类别（research 调研 / design 方案 / review 审查 / dev 开发 / fix 修复 / test 测试 / report 汇报 / retro 复盘）、一个中文标题、一段说明（要达成什么、范围、已知约束、交付物；report 再写读者和目的），用 `ocd task add <topic> --kind <类别> --title '…' --detail-file <文件> [--depends k1,k2]` 建。
+- 每个 Task 一个类别（research 调研 / design 方案 / review 审查 / dev 开发 / fix 修复 / test 测试 / report 汇报 / retro 复盘）、一个中文标题、一段说明（要达成什么、范围、已知约束、交付物；report 再写读者和目的），用 `ocd task add <topic> --kind <类别> --title '…' --detail-file <文件> [--depends k1,k2] [--repo <仓库>]` 建。Topic 有多个仓库时，每个 Task 写明它改哪个仓库（`--repo`，不写就是主仓库）；一个 Task 只改一个仓库，要同时改两个仓库的拆成两个 Task，用依赖串起来。Topic 中途要加仓库用 `ocd topic set <topic> --add-repo <路径>`。
 - 依赖写“要用到谁的结论或产出”：下游开工时自动读到这些上游的产出。只为了排先后、并不用对方产出的，不写依赖。
 - 不必一次拆完。常见的起步可以参考：新功能先 research 或直接 design；修 bug 先 research 定位再 fix；技术选型多条 research 并行后接 design；要对外讲的在对应节点后接 report。其余的等前面做完、看了结论再加。
 - 拆完删掉已经消化的条目（`ocd backlog rm`），把草稿清单列给 caron（编号、类别、标题、依赖），问要不要改、先派哪些。
