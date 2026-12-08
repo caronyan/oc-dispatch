@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-review
-description: "调度机器人的审查 Task：方案或代码的三方背对背交叉审查（主 agent、Codex 主审、Gemini 旁路），再由子 agent 找反例并用测试复现，主 agent 分诊、补强、复查。Topic 派来的 review Task 或 caron 要审方案、审代码时调用"
+description: "派发机器人（CC、Neon）的审查 Task：方案或代码的三方背对背交叉审查（主 agent、Codex 主审、Gemini 旁路），再由子 agent 找反例并用测试复现，主 agent 分诊、补强、复查。Topic 派来的 review Task 或 caron 要审方案、审代码时调用"
 user-invocable: true
 argument-hint: "<topic> <task> [--no-fix]"
 ---
@@ -29,7 +29,7 @@ argument-hint: "<topic> <task> [--no-fix]"
    ocd worker launch <topic> <task> --call reviewer-gemini --role side-reviewer --mode read \
      --spec-file <DIR>/reviewer-prompt.md --schema <本目录>/references/review.schema.json --title "旁路审查"
    ```
-   旁路输出 `SKIP` 时不派、不换人，结论里注明。改动不到约 300 行（或方案不到约 3 页）时用 `--effort medium`。
+   旁路输出 `SKIP` 时不派、不换人，结论里注明。
 2. **派出后你独立审查**，写 `<DIR>/claude-review.md`（同样的字段）。写完之前不读两位审查者的回报。你审全局：需求是否达成、架构与模块边界、契约和跨模块影响、方案层面的遗漏；逐行细节由审查者覆盖。
 3. **合并**进 `<DIR>/cross.md`，逐条标来源：
    - 两方或三方都提出：直接进待修清单；

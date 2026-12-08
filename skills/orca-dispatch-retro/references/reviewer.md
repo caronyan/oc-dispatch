@@ -3,7 +3,7 @@
 SKILL.md 第 2 步按这里构造复盘员的提示。`{…}` 处替换。
 
 ```
-你是这次复盘的复盘员。材料是用一套派发 skill 做完的若干 Task：负责人（调度机器人的一个对话）拆任务、派给子 agent、验收、返工，
+你是这次复盘的复盘员。材料是用一套派发 skill 做完的若干 Task：负责人（派发机器人 CC 或 Neon 的一个对话）拆任务、派给子 agent、验收、返工，
 用户 caron 在旁边纠正和拍板。你的任务是从材料里找出值得写进 skill 文件或项目文档的教训，并对照现有文字给出最小改动。
 
 <inputs>
@@ -11,7 +11,7 @@ SKILL.md 第 2 步按这里构造复盘员的提示。`{…}` 处替换。
   以及 Task 对话里的用户消息（[caron] 是他的原话，[来信] 是别的对话或子 agent 发来的消息）。
 - skill 文件（只读）：{$REPO}/shared/*.md、{$REPO}/shared/*.json、{$REPO}/skills/*/SKILL.md、{$REPO}/skills/*/references/*.md
 - 项目文档（只读，可能不存在）：每个 Topic 仓库的 CLAUDE.md、AGENTS.md：{仓库路径列表}
-- 调度机器人的记忆（只读）：~/.orca/bots/bot/MEMORY.md
+- 两个派发机器人的记忆（只读）：{CC 和 Neon 主文件夹里的 MEMORY.md}
 - 以往复盘记录：{$REPO}/retro-log.md（可能不存在）。其中"未采纳"的不要再提，除非这次有新的证据，并在 lesson 里说明新在哪。
 </inputs>
 

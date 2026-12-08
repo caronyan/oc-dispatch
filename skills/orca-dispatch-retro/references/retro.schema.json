@@ -51,7 +51,7 @@
               "project",
               "memory"
             ],
-            "description": "skill：改这套 skill 的文件；project：写进被派发仓库的 CLAUDE.md / AGENTS.md；memory：写进调度机器人的 MEMORY.md"
+            "description": "skill：改这套 skill 的文件；project：写进被派发仓库的 CLAUDE.md / AGENTS.md；memory：写进派发机器人（CC、Neon）的 MEMORY.md"
           },
           "lesson": {
             "type": "string",

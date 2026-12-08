@@ -1,0 +1,264 @@
+{
+  "说明": "派发工作流的分工表：改这里即可，ocd 每次运行都重新读取。bots 是负责人机器人（模型在 Orca 的机器人设置里生效，这里记录约定）；agents 是子 agent 的默认模型和推理档位；topic 和 tasks 写每类 Task 由哪个机器人负责、派哪些子 agent（角色 → agent，可单独写 model/effort 覆盖默认）、是否自动开始（auto 自动 / ask 先问 caron）、做完建议的下一步。fallback：agent 不可用时换成谁，ask 表示问 caron，skip 表示跳过这个角色。",
+  "bots": {
+    "CC": {
+      "agent": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "medium"
+    },
+    "Neon": {
+      "agent": "antigravity",
+      "model": "gemini-pro-orchestrator-neon"
+    }
+  },
+  "agents": {
+    "codex": {
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "isolation": "sandbox",
+      "home": "~/.codex-api",
+      "check_model": false
+    },
+    "antigravity": {
+      "model": "gemini-4-neon",
+      "effort": "high",
+      "isolation": "weak",
+      "home": "~/.gemini/antigravity-cli",
+      "check_model": true
+    },
+    "claude": {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "isolation": "weak",
+      "home": "~/.claude",
+      "check_model": true
+    }
+  },
+  "topic": {
+    "owner": "Neon"
+  },
+  "tasks": {
+    "research": {
+      "owner": "Neon",
+      "gate": "auto",
+      "workers": {
+        "investigator": {
+          "agent": "antigravity",
+          "fallback": "codex"
+        },
+        "investigator-code": {
+          "agent": "codex",
+          "fallback": "ask"
+        }
+      },
+      "next": [
+        {
+          "kind": "design",
+          "why": "把调研结论变成可实施的方案"
+        },
+        {
+          "kind": "report",
+          "why": "向团队同步调研结论"
+        },
+        {
+          "kind": "research",
+          "why": "还有没查清的问题"
+        }
+      ]
+    },
+    "design": {
+      "owner": "CC",
+      "gate": "auto",
+      "workers": {
+        "planner": {
+          "agent": "antigravity",
+          "fallback": "codex"
+        },
+        "planner-alt": {
+          "agent": "codex",
+          "fallback": "skip"
+        },
+        "surveyor": {
+          "agent": "codex",
+          "fallback": "ask"
+        }
+      },
+      "next": [
+        {
+          "kind": "review",
+          "why": "开发前先审方案"
+        },
+        {
+          "kind": "report",
+          "why": "和团队分享方案"
+        },
+        {
+          "kind": "dev",
+          "why": "方案已经确定，直接开发"
+        }
+      ]
+    },
+    "review": {
+      "owner": "CC",
+      "gate": "auto",
+      "workers": {
+        "reviewer": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "side-reviewer": {
+          "agent": "antigravity",
+          "fallback": "skip"
+        },
+        "stress": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "surveyor": {
+          "agent": "codex",
+          "fallback": "ask"
+        }
+      },
+      "next": [
+        {
+          "kind": "fix",
+          "why": "修复审查确认的问题"
+        },
+        {
+          "kind": "design",
+          "why": "问题出在方案本身，回头改方案"
+        },
+        {
+          "kind": "dev",
+          "why": "审查通过，开始开发"
+        }
+      ]
+    },
+    "dev": {
+      "owner": "CC",
+      "gate": "ask",
+      "workers": {
+        "implementer": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "implementer-alt": {
+          "agent": "antigravity",
+          "fallback": "codex"
+        },
+        "reviewer": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "surveyor": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "tester": {
+          "agent": "codex",
+          "fallback": "ask"
+        }
+      },
+      "next": [
+        {
+          "kind": "review",
+          "why": "审查合并后的代码"
+        },
+        {
+          "kind": "test",
+          "why": "跑一轮回归或补测试"
+        },
+        {
+          "kind": "report",
+          "why": "汇报开发结果"
+        }
+      ]
+    },
+    "fix": {
+      "owner": "Neon",
+      "gate": "ask",
+      "workers": {
+        "fixer": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "surveyor": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "tester": {
+          "agent": "codex",
+          "fallback": "ask"
+        }
+      },
+      "next": [
+        {
+          "kind": "test",
+          "why": "回归测试"
+        },
+        {
+          "kind": "review",
+          "why": "复审修复"
+        }
+      ]
+    },
+    "test": {
+      "owner": "Neon",
+      "gate": "auto",
+      "workers": {
+        "tester": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "surveyor": {
+          "agent": "codex",
+          "fallback": "ask"
+        }
+      },
+      "next": [
+        {
+          "kind": "fix",
+          "why": "修复测试发现的问题"
+        },
+        {
+          "kind": "report",
+          "why": "汇报测试方案或测试结果"
+        },
+        {
+          "kind": "dev",
+          "why": "测试方案已定，开始开发"
+        }
+      ]
+    },
+    "report": {
+      "owner": "CC",
+      "gate": "auto",
+      "workers": {
+        "writer": {
+          "agent": "codex",
+          "fallback": "ask"
+        },
+        "reader": {
+          "agent": "antigravity",
+          "fallback": "codex"
+        }
+      },
+      "next": []
+    },
+    "retro": {
+      "owner": "Neon",
+      "gate": "ask",
+      "workers": {
+        "retro": {
+          "agent": "claude",
+          "fallback": "ask"
+        },
+        "retro-alt": {
+          "agent": "antigravity",
+          "fallback": "skip"
+        }
+      },
+      "next": []
+    }
+  }
+}

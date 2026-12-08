@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-test
-description: "调度机器人的测试 Task：出测试方案，或者分片跑测试、分诊失败、按需补测试。Topic 派来的 test Task、dev/fix 要回归、caron 要测试方案或跑测试时调用"
+description: "派发机器人（CC、Neon）的测试 Task：出测试方案，或者分片跑测试、分诊失败、按需补测试。Topic 派来的 test Task、dev/fix 要回归、caron 要测试方案或跑测试时调用"
 user-invocable: true
 argument-hint: "<topic> <task> | 被调用时：<范围 | full> --target <工作区> [--calls-from <task>]"
 ---
@@ -41,7 +41,7 @@ argument-hint: "<topic> <task> | 被调用时：<范围 | full> --target <工作
 
 ### 2. 拆分片
 
-1 到 3 片并行，按套件或包切，每片的命令能独立运行；端到端和需要外部服务的单独成片；会争用同一资源（同一个测试库、固定端口）的合成一片。范围小就一片，用 `--effort medium`。依赖和外部服务由你准备，写进 `<DIR>/plan.md`（范围、分片、命令、通过标准、环境、未覆盖项）。
+1 到 3 片并行，按套件或包切，每片的命令能独立运行；端到端和需要外部服务的单独成片；会争用同一资源（同一个测试库、固定端口）的合成一片。范围小就一片。依赖和外部服务由你准备，写进 `<DIR>/plan.md`（范围、分片、命令、通过标准、环境、未覆盖项）。
 
 完成标准：每个改动模块都至少被一条分片命令覆盖，否则列进“未覆盖”并写明原因。
 

@@ -35,7 +35,7 @@
 用于大 diff 的验收（第 4 步）和核心逻辑的小修。派一个新的子 agent，不发给实现者，避免沿用它的思路。结论记进 `log.md`。只读子 agent 改不了 git 索引，派发前先由你 `git -C <卡片工作区> add -N .`，让新文件出现在 `git diff` 里：
 
 ```
-ocd worker launch <topic> <task> --call T<n>-check-r<k> --role reviewer --mode read --effort medium \
+ocd worker launch <topic> <task> --call T<n>-check-r<k> --role reviewer --mode read \
   --spec-file <DIR>/T<n>-check-r<k>.md --schema <本目录>/check.schema.json --title "T<n> 复核"
 ```
 

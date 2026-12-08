@@ -16,10 +16,10 @@
 
 ## 派发
 
-按下面的提示写成 `<DIR>/survey-prompt.md`，按 dispatch.md 的"派发"派出。范围窄的用 `--effort medium`，否则 `high`：
+按下面的提示写成 `<DIR>/survey-prompt.md`，按 dispatch.md 的"派发"派出：
 
 ```
-ocd worker launch <topic> <task> --call survey --role surveyor --mode read --effort medium \
+ocd worker launch <topic> <task> --call survey --role surveyor --mode read \
   --spec-file <DIR>/survey-prompt.md --schema <本目录>/survey.schema.json --title "代码摸底"
 ```
 

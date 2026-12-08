@@ -1,35 +1,29 @@
 """How Tasks chain: which kinds start on their own, what to suggest next, the Topic board.
 
-The flow is not fixed. shared/flow.json only suggests optional next steps after a Task and says
+The flow is not fixed. config/dispatch.json only suggests optional next steps after a Task and says
 which kinds may start without asking; the owner and caron add, drop or reorder Tasks freely.
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
+from . import config
 from .store import Store, Task, Topic
-
-FLOW = Path(__file__).resolve().parent.parent / "shared" / "flow.json"
 
 STATE_WORDS = {"draft": "草稿", "running": "进行中", "waiting": "等你拍板", "done": "已完成", "stopped": "已终止"}
 KIND_WORDS = {"research": "调研", "design": "方案", "review": "审查", "dev": "开发", "fix": "修复",
               "test": "测试", "report": "汇报", "retro": "复盘"}
 
 
-def load_flow(path: Path = FLOW) -> dict[str, Any]:
-    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    return data
-
-
-def gate(kind: str, flow: dict[str, Any] | None = None) -> str:
+def gate(kind: str, table: dict[str, Any] | None = None) -> str:
     """auto: start as soon as it is ready; ask: ask caron with buttons first."""
-    return str((flow or load_flow())["gate"].get(kind, "ask"))
+    return str((table or config.load())["tasks"].get(kind, {}).get("gate", "ask"))
 
 
-def suggestions(kind: str, flow: dict[str, Any] | None = None) -> list[tuple[str, str]]:
-    return [(str(k), str(why)) for k, why in (flow or load_flow())["next"].get(kind, [])]
+def suggestions(kind: str, table: dict[str, Any] | None = None) -> list[tuple[str, str]]:
+    nxt = (table or config.load())["tasks"].get(kind, {}).get("next", [])
+    return [(str(n["kind"]), str(n["why"])) for n in nxt]
 
 
 def first_line(text: str, limit: int = 60) -> str:

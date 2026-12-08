@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable
 
-from . import flow, gc, launch, report, retro, route, snapshot
+from . import bots, flow, gc, launch, report, retro, route, snapshot
 from .runner import CommandError, Runner, SubprocessRunner
 from .store import KINDS, Store, StoreError, Topic
 
@@ -163,8 +163,8 @@ def cmd_task(store: Store, runner: Runner, args: argparse.Namespace) -> None:
 
 
 def cmd_route(store: Store, runner: Runner, args: argparse.Namespace) -> None:
-    choice = route.resolve(runner, args.role, agent=args.agent or "", model=args.model or "")
-    _emit(agent=choice.agent, model=choice.model or "default", isolation=choice.isolation)
+    choice = route.resolve(runner, args.kind, args.role, agent=args.agent or "", model=args.model or "")
+    _emit(agent=choice.agent, model=choice.model or "default", effort=choice.effort or "default", isolation=choice.isolation)
     if choice.fallback_from:
         _emit(fallback=f"{choice.fallback_from}->{choice.agent}", why=choice.why)
 
@@ -172,12 +172,13 @@ def cmd_route(store: Store, runner: Runner, args: argparse.Namespace) -> None:
 def cmd_worker(store: Store, runner: Runner, args: argparse.Namespace) -> None:
     t = store.load(args.topic)
     if args.op == "launch":
-        choice = route.resolve(runner, args.role, agent=args.agent or "", model=args.model or "")
+        choice = route.resolve(runner, t.task(args.task).kind, args.role, agent=args.agent or "",
+                               model=args.model or "", effort=args.effort or "")
         spec = _text(args, "spec") or ""
         w = launch.launch(store, runner, t, args.task, call=args.call, role=args.role, choice=choice,
                           mode=args.mode, spec=spec, title=args.title or args.call, schema=args.schema,
-                          effort=args.effort or "", repo_path=args.repo or "", base=args.base or "")
-        _emit(call=w.call, agent=w.agent, model=w.model or "default", mode=w.mode, dispatch=w.dispatch,
+                          repo_path=args.repo or "", base=args.base or "")
+        _emit(call=w.call, agent=w.agent, model=w.model or "default", effort=choice.effort or "default", mode=w.mode, dispatch=w.dispatch,
               terminal=w.terminal, report=w.report, worktree=w.worktree_path or "-", branch=w.branch or "-")
         if choice.fallback_from:
             _emit(fallback=f"{choice.fallback_from}->{choice.agent}", why=choice.why)
@@ -203,6 +204,20 @@ def cmd_worker(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         _emit(released=args.call)
         for line in done:
             print(f"  removed {line}")
+
+
+def cmd_bot(store: Store, runner: Runner, args: argparse.Namespace) -> None:
+    if args.op == "home":
+        _emit(home=bots.find_home(args.bot))
+        return
+    if not args.agent or not args.soul:
+        raise bots.BotError("setup needs --agent and --soul")
+    for line in bots.setup(runner, args.bot, args.agent, Path(args.soul)):
+        print(line)
+
+
+def cmd_owner(store: Store, runner: Runner, args: argparse.Namespace) -> None:
+    _emit(bot=route.owner(args.kind))
 
 
 def cmd_snapshot(store: Store, runner: Runner, args: argparse.Namespace) -> None:
@@ -320,7 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("task")
     sp.add_argument("--reason", required=True)
 
-    sp = sub.add_parser("route")
+    sp = sub.add_parser("route", help="which agent, model and effort a role of a Task kind gets")
+    sp.add_argument("kind", choices=KINDS)
     sp.add_argument("role")
     sp.add_argument("--agent")
     sp.add_argument("--model")
@@ -335,7 +351,7 @@ def build_parser() -> argparse.ArgumentParser:
     text_opt(sp, "spec", required=True)
     sp.add_argument("--title")
     sp.add_argument("--schema")
-    sp.add_argument("--effort", choices=("low", "medium", "high", "xhigh"))
+    sp.add_argument("--effort", choices=("low", "medium", "high", "xhigh"), help="overrides the agent's default effort")
     sp.add_argument("--agent")
     sp.add_argument("--model")
     sp.add_argument("--repo")
@@ -358,6 +374,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--merged", action="store_true")
     sp.add_argument("--discard", action="store_true")
 
+    sp = sub.add_parser("bot", help="write a dispatch bot's SOUL.md and, for a Claude bot, its slim settings")
+    sp.add_argument("op", choices=("setup", "home"))
+    sp.add_argument("bot")
+    sp.add_argument("--agent", choices=("claude", "antigravity"))
+    sp.add_argument("--soul")
+
+    sp = sub.add_parser("owner", help="the bot that coordinates a Task kind, or the Topic itself")
+    sp.add_argument("kind", choices=("topic", *KINDS))
+
     sp = sub.add_parser("snapshot", help="commit the working tree as it stands (untracked files too) without changing it")
     sp.add_argument("--repo", default=".")
 
@@ -379,7 +404,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS: dict[str, Callable[[Store, Runner, argparse.Namespace], None]] = {
     "topic": cmd_topic, "backlog": cmd_backlog, "task": cmd_task, "route": cmd_route,
-    "worker": cmd_worker, "gc": cmd_gc, "snapshot": cmd_snapshot, "retro": cmd_retro,
+    "worker": cmd_worker, "gc": cmd_gc, "snapshot": cmd_snapshot, "retro": cmd_retro, "owner": cmd_owner, "bot": cmd_bot,
 }
 
 
@@ -387,7 +412,7 @@ def main(argv: list[str] | None = None, store: Store | None = None, runner: Runn
     args = build_parser().parse_args(argv)
     try:
         COMMANDS[args.cmd](store or Store(), runner or SubprocessRunner(), args)
-    except (StoreError, route.RouteError, launch.LaunchError, gc.ReleaseError, CommandError) as err:
+    except (StoreError, route.RouteError, launch.LaunchError, gc.ReleaseError, bots.BotError, CommandError) as err:
         print(f"ERROR={err}")
         return 2
     return 0

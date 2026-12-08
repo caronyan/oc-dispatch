@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-research
-description: "调度机器人的调研 Task：立题、拆线程，子 agent 并行查代码、查资料、做最小实验，主 agent 核实证据后出调研结论。只回答“事实是什么、哪些可行”，出方案交给 orca-dispatch-design。Topic 派来的 research Task 或 caron 要调研、选型对比、定位原因时调用"
+description: "派发机器人（CC、Neon）的调研 Task：立题、拆线程，子 agent 并行查代码、查资料、做最小实验，主 agent 核实证据后出调研结论。只回答“事实是什么、哪些可行”，出方案交给 orca-dispatch-design。Topic 派来的 research Task 或 caron 要调研、选型对比、定位原因时调用"
 user-invocable: true
 argument-hint: "<topic> <task>"
 ---
@@ -24,9 +24,11 @@ argument-hint: "<topic> <task>"
 
 | 线程 | 什么时候开 | 派发 |
 |---|---|---|
-| `code` 代码摸底 | 涉及现有代码：怎么工作、入口在哪、改动会波及哪里 | `--mode read` |
-| `web` 外部调研 | 涉及库、服务、标准、业界做法、版本差异、已知坑 | `--mode read` |
-| `spike` 可行性验证 | 有一个能用最小实验回答的关键疑问（API 行为、性能量级、兼容性） | `--mode write`，实验依赖由你提前准备 |
+| `code` 代码摸底 | 涉及现有代码：怎么工作、入口在哪、改动会波及哪里 | `--role investigator-code --mode read`（Codex） |
+| `web` 外部调研 | 涉及库、服务、标准、业界做法、版本差异、已知坑 | `--role investigator --mode read`（Gemini） |
+| `spike` 可行性验证 | 有一个能用最小实验回答的关键疑问（API 行为、性能量级、兼容性） | `--role investigator-code --mode write`（Codex），实验依赖由你提前准备 |
+
+**Codex 和 Gemini 都要参与**：拆出的线程只落在一方时，把最关键的那个子问题同时派给另一方背对背回答（调用名加 `-x`，如 `web-x`），核实时对照两份答案。
 
 完成标准：每个子问题都至少落在一条线程上，每条线程的范围写到具体路径或对象。
 
@@ -35,11 +37,11 @@ argument-hint: "<topic> <task>"
 按 [references/investigator.md](references/investigator.md) 写每条线程的提示，同时派出：
 
 ```
-ocd worker launch <topic> <task> --call <线程> --role investigator --mode read|write \
+ocd worker launch <topic> <task> --call <线程> --role investigator|investigator-code --mode read|write \
   --spec-file <DIR>/<线程>-prompt.md --schema <本目录>/references/findings.schema.json --title "<子问题中文短标题>"
 ```
 
-调研员默认是 Antigravity 的 Gemini 4 Neon，不可用时自动换 Codex。子问题窄、只涉及几个文件的用 `--effort medium`。
+Gemini 不可用时自动换 Codex，输出 `FALLBACK=` 时在结论里注明这次只有一方参与。
 
 **派出后、读回报前，写 `<DIR>/criteria.md`**（选型问题必写，纯事实调研可跳过）：评估维度和各自的权重或底线，每条都能追溯到 brief 的约束。先定标准再看答案，避免被先看到的答案带偏。写完再结束这一轮等回报。
 
