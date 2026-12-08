@@ -30,7 +30,8 @@ link "$here/bin/ocd" "$HOME/.local/bin/ocd"
 python3 -c "import json,sys; [print(n, b['agent']) for n, b in json.load(open(sys.argv[1]))['bots'].items()]" \
   "$here/config/dispatch.json" | while read -r name agent; do
   if "$here/bin/ocd" bot home "$name" >/dev/null 2>&1; then
-    "$here/bin/ocd" bot setup "$name" --agent "$agent" --soul "$here/bot/$name.md"
+    # </dev/null: setup runs claude, which would otherwise read the rest of this loop's input.
+    "$here/bin/ocd" bot setup "$name" --agent "$agent" --soul "$here/bot/$name.md" </dev/null
   else
     echo "no bot named $name in Orca yet; create it, then run this again"
   fi
