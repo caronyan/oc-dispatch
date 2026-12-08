@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import queue
 from .route import Choice
 from .runner import Runner, check, orca_json
 from .store import Store, Topic, Worker
@@ -36,6 +37,15 @@ SESSION_ENV = {"codex": "CODEX_THREAD_ID", "antigravity": "ANTIGRAVITY_CONVERSAT
 
 class LaunchError(Exception):
     pass
+
+
+class Queued(Exception):
+    """The global worker cap is reached; the launch waits in the queue."""
+
+    def __init__(self, call: str, position: int, running: int, cap: int) -> None:
+        super().__init__(f"{running} workers are running, the cap is {cap}; {call} is number {position} in the queue")
+        self.call = call
+        self.position = position
 
 
 @dataclass
@@ -148,11 +158,16 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
     if mode not in ("read", "write"):
         raise LaunchError("mode is read or write")
+    running, cap = queue.live_workers(store), queue.limit()
+    if running >= cap:
+        raise Queued(call, queue.enqueue(store, topic.id, task_id, call), running, cap)
+    queue.drop(store, topic.id, task_id, call)
     reports_dir = store.task_dir(topic.id, task_id) / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     report = str(reports_dir / f"{call}.json")
     slug = f"ocd-{topic.id}-{task_id}-{call}".lower()
-    worker = Worker(call=call, role=role, agent=choice.agent, model=choice.model, mode=mode, report=report)
+    worker = Worker(call=call, role=role, agent=choice.agent, model=choice.model, mode=mode, report=report,
+                    repo=repo_path or topic.repo_of(task_id))
 
     if mode == "read":
         scratch = store.home / "scratch" / slug
@@ -160,7 +175,7 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         worker.scratch = str(scratch)
         workdir, term_host = str(scratch), scratch_host(store, runner)
     else:
-        host = find_repo(runner, repo_path or topic.repo)
+        host = find_repo(runner, repo_path or topic.repo_of(task_id))
         created: dict[str, Any] = orca_json(runner, [
             "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
             "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip",
@@ -197,13 +212,13 @@ def owner_worktree(store: Store, runner: Runner, topic: Topic, task_id: str, *, 
     task = topic.task(task_id)
     if task.status not in ("running", "waiting"):
         raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
-    host = find_repo(runner, repo_path or topic.repo)
+    host = find_repo(runner, repo_path or topic.repo_of(task_id))
     slug = f"ocd-{topic.id}-{task_id}-{call}".lower()
     created: dict[str, Any] = orca_json(runner, [
         "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
         "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip",
         *(["--base-branch", base] if base else [])])["worktree"]
-    worker = Worker(call=call, role="owner", agent="owner", mode="write",
+    worker = Worker(call=call, role="owner", agent="owner", mode="write", repo=host.path,
                     worktree=str(created["id"]), worktree_path=str(created["path"]),
                     branch=str(created.get("branch", "")).removeprefix("refs/heads/"),
                     base=str(created.get("head", "")))

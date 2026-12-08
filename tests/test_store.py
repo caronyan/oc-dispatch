@@ -11,7 +11,7 @@ class StoreTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Store(Path(self.tmp.name))
-        self.topic = self.store.new_topic("登录改造", "让登录更稳", "连续一周无登录失败报警", repo="/repo")
+        self.topic = self.store.new_topic("登录改造", "让登录更稳", "连续一周无登录失败报警", repos=["/repo", "/web"])
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -26,7 +26,15 @@ class StoreTest(unittest.TestCase):
         self.store.add_task(self.topic, "research", "调研现状")
         loaded = self.store.load("t1")
         self.assertEqual(loaded.tasks["k1"].title, "调研现状")
-        self.assertEqual(loaded.repo, "/repo")
+        self.assertEqual(loaded.repos, ["/repo", "/web"])
+
+    def test_a_task_works_on_one_of_the_topics_repos(self) -> None:
+        self.store.add_task(self.topic, "research", "调研")
+        self.store.add_task(self.topic, "dev", "前端", repo="/web")
+        self.assertEqual(self.topic.repo_of("k1"), "/repo")
+        self.assertEqual(self.topic.repo_of("k2"), "/web")
+        with self.assertRaises(StoreError):
+            self.store.add_task(self.topic, "dev", "别处", repo="/elsewhere")
 
     def test_unknown_kind_is_refused(self) -> None:
         with self.assertRaises(StoreError):

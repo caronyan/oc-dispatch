@@ -46,6 +46,7 @@ class Worker:
     worktree_path: str = ""
     branch: str = ""
     base: str = ""
+    repo: str = ""
     scratch: str = ""
     report: str = ""
     session: str = ""
@@ -59,6 +60,7 @@ class Task:
     title: str
     detail: str = ""
     depends: list[str] = field(default_factory=list)
+    repo: str = ""
     status: str = "draft"
     item: int | None = None
     chat: str = ""
@@ -89,7 +91,7 @@ class Topic:
     status: str = "active"
     item: int | None = None
     chat: str = ""
-    repo: str = ""
+    repos: list[str] = field(default_factory=list)
     backlog: list[BacklogEntry] = field(default_factory=list)
     tasks: dict[str, Task] = field(default_factory=dict)
     created: int = field(default_factory=now)
@@ -100,6 +102,11 @@ class Topic:
             return self.tasks[tid]
         except KeyError:
             raise StoreError(f"Topic {self.id} has no Task {tid}; `ocd topic show {self.id}` lists them") from None
+
+    def repo_of(self, task_id: str) -> str:
+        """The repo a Task works on: its own, or else the Topic's first (main) repo."""
+        task = self.task(task_id)
+        return task.repo or (self.repos[0] if self.repos else "")
 
     def last_activity(self) -> int:
         stamps = [self.updated] + [t.ended or t.started or t.created for t in self.tasks.values()]
@@ -148,14 +155,14 @@ class Store:
         return sorted(found, key=lambda t: t.created)
 
     # -- Topics ------------------------------------------------------------------------
-    def new_topic(self, title: str, purpose: str, done_signal: str, repo: str = "") -> Topic:
+    def new_topic(self, title: str, purpose: str, done_signal: str, repos: list[str] | None = None) -> Topic:
         if not done_signal.strip():
             raise StoreError("a Topic needs a done signal: one sentence saying how to tell it is achieved")
         taken = {t.id for t in self.topics()}
         n = 1
         while f"t{n}" in taken:
             n += 1
-        topic = Topic(id=f"t{n}", title=title, purpose=purpose, done_signal=done_signal, repo=repo)
+        topic = Topic(id=f"t{n}", title=title, purpose=purpose, done_signal=done_signal, repos=list(repos or []))
         self.save(topic)
         return topic
 
@@ -218,7 +225,16 @@ class Store:
 
         visit(task_id, ())
 
-    def add_task(self, topic: Topic, kind: str, title: str, detail: str = "", depends: list[str] | None = None) -> Task:
+    def _check_repo(self, topic: Topic, repo: str) -> str:
+        if not repo:
+            return ""
+        if repo not in topic.repos:
+            raise StoreError(f"{repo} is not one of Topic {topic.id}'s repos ({', '.join(topic.repos) or 'none'}); "
+                             f"add it with `ocd topic set {topic.id} --add-repo {repo}`")
+        return repo
+
+    def add_task(self, topic: Topic, kind: str, title: str, detail: str = "", depends: list[str] | None = None,
+                 repo: str = "") -> Task:
         if kind not in KINDS:
             raise StoreError(f"kind must be one of {', '.join(KINDS)}")
         n = 1
@@ -227,13 +243,13 @@ class Store:
         task_id = f"k{n}"
         deps = depends or []
         self._check_depends(topic, task_id, deps)
-        task = Task(id=task_id, kind=kind, title=title, detail=detail, depends=deps)
+        task = Task(id=task_id, kind=kind, title=title, detail=detail, depends=deps, repo=self._check_repo(topic, repo))
         topic.tasks[task_id] = task
         self.save(topic)
         return task
 
     def edit_task(self, topic: Topic, task_id: str, *, title: str | None = None, detail: str | None = None,
-                  kind: str | None = None, depends: list[str] | None = None) -> Task:
+                  kind: str | None = None, depends: list[str] | None = None, repo: str | None = None) -> Task:
         task = topic.task(task_id)
         if task.status != "draft":
             raise StoreError(f"{task_id} has started; only drafts can be edited")
@@ -244,6 +260,8 @@ class Store:
         if depends is not None:
             self._check_depends(topic, task_id, depends)
             task.depends = depends
+        if repo is not None:
+            task.repo = self._check_repo(topic, repo)
         if title is not None:
             task.title = title
         if detail is not None:

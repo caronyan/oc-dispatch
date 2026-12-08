@@ -12,7 +12,7 @@ argument-hint: "<topic> <task> | 被调用时：<问题清单文件> --target <�
 ## 输入
 
 - **问题**：上游产出里的问题清单（review 的 `cross.md` / `rounds/r<k>.md`、test 的 `result.md`）、Task 说明，或 caron 描述的 bug。每个问题尽量带上位置、触发条件、期望行为、复现方式、修法方向。
-- **目标工作区**：调用方给的 `--target`；单独的 Task 默认是 Topic 仓库的工作区。
+- **目标工作区**：调用方给的 `--target`；单独的 Task 默认是这个 Task 所在仓库（`REPO=`）的工作区。
 - **复现**：调用方给的 `--repro` 目录（例如 review 反例测试留下的复现测试）。
 
 ## 1. 整理问题

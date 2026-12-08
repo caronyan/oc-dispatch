@@ -14,7 +14,7 @@ orca-dispatch-* 各 skill 共用的做法。SKILL.md 只写各自特有的部分
 
 1. 你的对话编号：`orca bot chats` 里标 `(this chat)` 的那一行（`(current)` 标的是主对话）；你是哪个机器人看 `orca bot list` 和你的 SOUL.md。
 2. 读 Task：`ocd topic show <topic>`（带 `--json` 看完整记录），记下 Topic 对话编号；Topic 的机器人是 `ocd owner topic`。
-3. **读项目规则**：你的工作目录是机器人主文件夹，项目的 `CLAUDE.md`、`AGENTS.md` 不会自动加载。打开 Topic 记录里 `repo` 指向的仓库根目录下这两个文件（存在的话）并照做；子 agent 在项目里运行，会自己加载。
+3. **读项目规则**：你的工作目录是机器人主文件夹，项目的 `CLAUDE.md`、`AGENTS.md` 不会自动加载。打开这个 Task 所在仓库（`ocd task start` 输出的 `REPO=`：Task 自己指定的仓库，没指定就是 Topic 的主仓库）根目录下这两个文件（存在的话）并照做；子 agent 在项目里运行，会自己加载。
 4. 建 Task 事项：`orca bot item add --title '<task> <类别中文>：<标题>' --description-file <Task 说明> --done-means '<这个 Task 的完成标准>' --status in-progress`，再 `ocd task start <topic> <task> --chat <对话编号> --item <事项编号>`。被拒（依赖没完成、已被别的对话接手）就停下告诉 caron。
 5. **读上游产出**：`ocd task inputs <topic> <task>` 列出所依赖 Task 的结论和产出文件。这些是你的主要输入（方案、契约、调研结论、测试方案），先读完再立题或拆分，不要重做上游已经做过的事；与上游结论冲突时，用拍板问 caron。
 
@@ -37,6 +37,8 @@ ocd worker launch <topic> <task> --call <调用名> --role <角色> --mode read|
 - **任务说明要窄**：目标、范围（写到文件和行号）、能改什么、交付物、怎样算做完。回报格式、回报路径、会话编号和"用中文写"由 `ocd` 自动附上，不用写。
 - 敏感文件（`.env*`、`*secret*`、`*credential*`、`*.pem`、`*.key`）不写进任务说明，也不让子 agent 读或改。
 - 同一批互不依赖的子 agent 一起派出，一次最多 4 个。
+- **全局上限**：所有 Topic 合计同时运行的子 agent 有上限（分工表的 `limits.workers`，默认 6）。满了时 `ocd worker launch` 不派，输出 `QUEUED=<调用名>` 和排队位置：照常结束这一轮。有子 agent 被回收、轮到你时，会收到一条“<topic>·<task> 可以派 <调用名> 了”的消息，届时重新运行同一条 launch 命令；如果又被排队，再等下一次通知。验收完的子 agent 尽快回收，别占着名额。
+- 子 agent 默认在 Task 的仓库里干活；要它去 Topic 的另一个仓库，加 `--repo <那个仓库>`（必须是 Topic 记录里的仓库之一）。
 - **派完就结束这一轮**。Orca 在子 agent 做完、提问或异常停下时叫醒你，叫醒前你的对话不花任何 token。等待时直接结束这一轮：Monitor、sleep 循环、反复查状态都会让你多醒很多次。要看子 agent 最近输出用 `orca orchestration worker-read --dispatch <编号>`。
 
 ## 被叫醒时
