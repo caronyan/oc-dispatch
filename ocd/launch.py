@@ -97,6 +97,8 @@ def agent_command(choice: Choice, workdir: str, reports_dir: str, effort: str) -
         parts = ["claude", "--dangerously-skip-permissions", "--add-dir", q(reports_dir)]
         if choice.model:
             parts += ["--model", q(choice.model)]
+        if effort:
+            parts += ["--effort", q(effort)]
         return f"cd {q(workdir)} && " + " ".join(parts)
     raise LaunchError(f"no launch recipe for agent {choice.agent}")
 
@@ -169,7 +171,7 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         worker.base = str(created.get("head", ""))
         workdir, term_host = worker.worktree_path, worker.worktree
 
-    command = agent_command(choice, workdir, str(reports_dir), effort)
+    command = agent_command(choice, workdir, str(reports_dir), effort or choice.effort)
     term = orca_json(runner, ["terminal", "create", "--worktree", f"id:{term_host}", "--title", slug, "--command", command])
     worker.terminal = str(term["terminal"]["handle"])
     # Record the worker before anything else can fail, so `ocd gc` finds what was created.

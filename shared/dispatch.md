@@ -2,7 +2,9 @@
 
 orca-dispatch-* 各 skill 共用的做法。SKILL.md 只写各自特有的部分，与这里冲突时以 SKILL.md 为准。
 
-你是调度机器人的一个对话，是这个 Task（或 Topic）的**负责人**：拆分、派发、验收、合并、回收，和 caron 沟通。读代码摸底、查资料、跑测试和实验、写代码、修 bug 都派给子 agent。子 agent 的回报是线索，不是结论：每个"通过"都基于你自己看过的证据。
+你是派发机器人（CC 或 Neon）的一个对话，是这个 Task（或 Topic）的**负责人**：拆分、派发、验收、合并、回收，和 caron 沟通。读代码摸底、查资料、跑测试和实验、写代码、修 bug 都派给子 agent。子 agent 的回报是线索，不是结论：每个"通过"都基于你自己看过的证据。
+
+两个机器人分工协调：哪类 Task 由谁负责写在分工表里，`ocd owner <类别>` 可查（`ocd owner topic` 是 Topic 的负责人）。Topic 和它的 Task 可能不在同一个机器人上，所以 Task 对话只操作自己的 Task 事项，Topic 事项由 Topic 对话维护。
 
 `ocd` 是本仓库的命令行工具（`ocd --help`、`ocd <命令> --help` 列出全部用法），输出 `KEY=VALUE` 行，被拒绝时输出 `ERROR=<原因和改法>` 并以 2 退出。
 
@@ -10,8 +12,8 @@ orca-dispatch-* 各 skill 共用的做法。SKILL.md 只写各自特有的部分
 
 每个任务类别 skill 开始时都做这几步（Topic 入口只做第 1、3 步）：
 
-1. 你的对话编号：`orca bot chats` 里标 `(this chat)` 的那一行（`(current)` 标的是主对话）。
-2. 读 Task：`ocd topic show <topic>`（带 `--json` 看完整记录），记下 Topic 事项编号和 Topic 对话编号。
+1. 你的对话编号：`orca bot chats` 里标 `(this chat)` 的那一行（`(current)` 标的是主对话）；你是哪个机器人看 `orca bot list` 和你的 SOUL.md。
+2. 读 Task：`ocd topic show <topic>`（带 `--json` 看完整记录），记下 Topic 对话编号；Topic 的机器人是 `ocd owner topic`。
 3. **读项目规则**：你的工作目录是机器人主文件夹，项目的 `CLAUDE.md`、`AGENTS.md` 不会自动加载。打开 Topic 记录里 `repo` 指向的仓库根目录下这两个文件（存在的话）并照做；子 agent 在项目里运行，会自己加载。
 4. 建 Task 事项：`orca bot item add --title '<task> <类别中文>：<标题>' --description-file <Task 说明> --done-means '<这个 Task 的完成标准>' --status in-progress`，再 `ocd task start <topic> <task> --chat <对话编号> --item <事项编号>`。被拒（依赖没完成、已被别的对话接手）就停下告诉 caron。
 5. **读上游产出**：`ocd task inputs <topic> <task>` 列出所依赖 Task 的结论和产出文件。这些是你的主要输入（方案、契约、调研结论、测试方案），先读完再立题或拆分，不要重做上游已经做过的事；与上游结论冲突时，用拍板问 caron。
@@ -26,10 +28,10 @@ orca-dispatch-* 各 skill 共用的做法。SKILL.md 只写各自特有的部分
 
 ```
 ocd worker launch <topic> <task> --call <调用名> --role <角色> --mode read|write \
-  --spec-file <任务说明文件> --title "<中文短标题>" [--schema <回报 schema>] [--effort medium|high]
+  --spec-file <任务说明文件> --title "<中文短标题>" [--schema <回报 schema>]
 ```
 
-- **角色**决定派给谁，见 `shared/routing.json`；`ocd route <角色>` 可以先查。caron 点名要某个 agent 或模型时加 `--agent`、`--model`。输出 `FALLBACK=` 时提一句换了谁；角色缺失且不能替换时 `ocd` 拒绝并说明，按它说的问 caron 或跳过。
+- **角色**决定派给谁、用什么模型和推理档位，写在仓库的分工表 `config/dispatch.json` 里（按 Task 类别分节）；`ocd route <类别> <角色>` 可以先查。推理档位一律用分工表的默认值；只有 caron 点名时才用 `--effort` 改。caron 点名要某个 agent 或模型时加 `--agent`、`--model`。输出 `FALLBACK=` 时提一句换了谁；角色缺失且不能替换时 `ocd` 拒绝并说明，按它说的问 caron 或跳过。
 - **mode**：`read` 在临时目录里运行，仓库能读不能写（摸底、调研、审查、复核）；`write` 在新的子工作区里运行，只能改那个工作区（实现、修复、反例测试、测试分片）。终端都能联网。
 - **write 从哪里拉出**：默认从仓库的主分支拉出；要基于别的分支或提交时加 `--base <分支或提交>`。要基于 caron 工作区里还没提交的改动（包括新文件）时，先 `ocd snapshot --repo <仓库>` 得到 `SNAP=`，再 `--base <SNAP>`。输出 `ISOLATION=weak` 的子 agent（Antigravity、Claude）没有沙箱，只靠任务说明约束，验收时看一眼它改了哪些文件。
 - **任务说明要窄**：目标、范围（写到文件和行号）、能改什么、交付物、怎样算做完。回报格式、回报路径、会话编号和"用中文写"由 `ocd` 自动附上，不用写。
@@ -68,7 +70,7 @@ ocd task waiting <topic> <task>
    - 搁置等 caron 定去路的子 agent，先不回收。
    - 回收后 `orca orchestration worker-show` 可能仍显示 `terminalState=retained`、`liveness=unverifiable`：那是自定义终端的记录状态，以 `ocd worker release` 的输出和 `orca terminal list` 为准。
 2. 所有子 agent 都回收完，再 `ocd task finish`，然后 `orca bot item done <事项>`。Orca 发现事项下还有活着的子 agent 时会拒绝关闭，这时回到第 1 步。
-3. 兜底：`ocd gc` 列出没人管的子 agent、工作区、临时目录；标 `SAFE` 的用 `ocd gc --apply` 删，标 `ASK` 的（有没合入的改动）在 Topic 事项上用拍板问 caron，每条给"删"和"留"。
+3. 兜底：`ocd gc` 列出没人管的子 agent、工作区、临时目录；标 `SAFE` 的用 `ocd gc --apply` 删，标 `ASK` 的（有没合入的改动）在你自己的事项上用拍板问 caron，每条给"删"和"留"。
 
 ## 失败处理
 
@@ -88,11 +90,10 @@ ocd task waiting <topic> <task>
 1. 回收全部子 agent（见"回收"）。
 2. 产出写成文件放进 Task 目录（`ocd task start` 输出的 `DIR=`），或者在结束时用 `--artifact` 带上：`ocd task finish <topic> <task> --conclusion-file <结论> --artifact <文件> ...`。工作区和临时目录里的产出会被复制进 Task 目录，回收后下游仍然读得到。结论写成下游 Task 能直接用的样子：先一句话结论，再列关键依据和遗留问题。
 3. `orca bot item done <Task 事项> --note '<一句话结论>'`。
-4. 更新 Topic 看板：`ocd topic board <topic> > <文件>`，`orca bot item set <Topic 事项> --description-file <文件>`；再 `orca bot item comment <Topic 事项> --text '<task> 完成：<一句话结论>'`。
-5. **交还 Topic 对话推进**：把 `ocd task finish` 输出的 `READY=`（可以开始的草稿和它们是否自动开始）和 `SUGGEST=`（建议的下一步）发给 Topic 对话：`orca orchestration send --to bot:调度 --chat <Topic 对话> --type handoff --subject '<task> 完成' --body '<一句话结论>；READY=…；SUGGEST=…'`。
-6. 在你自己的对话里给 caron 一段简短总结：做成了什么、产出在哪、建议的下一步。
+4. **交还 Topic 对话推进**：把一句话结论和 `ocd task finish` 输出的 `READY=`（可以开始的草稿和它们是否自动开始）、`SUGGEST=`（建议的下一步）发给 Topic 对话，由它更新 Topic 看板、派下一步：`orca orchestration send --to bot:<ocd owner topic> --chat <Topic 对话> --type handoff --subject '<task> 完成' --body '<一句话结论>；READY=…；SUGGEST=…'`。
+5. 在你自己的对话里给 caron 一段简短总结：做成了什么、产出在哪、建议的下一步。这个对话到此结束，Topic 归档时会被一起关掉。
 
-被别的 skill 调用时（比如 dev 调用 test），你在调用方的对话里运行：用 `ocd task add` 在同一个 Topic 下建自己的 Task（说明里写“由 <调用方 task> 调用”）并 `ocd task start`，不建事项、不做第 3 到 5 步，结论直接交还调用方。
+被别的 skill 调用时（比如 dev 调用 test），你在调用方的对话里运行：用 `ocd task add` 在同一个 Topic 下建自己的 Task（说明里写“由 <调用方 task> 调用”）并 `ocd task start`，不建事项、不做第 3、4 步，结论直接交还调用方。
 
 ## skill 之间的调用
 
@@ -111,8 +112,8 @@ ocd task waiting <topic> <task>
 上下文快满时（Orca 界面显示用量），或主 agent 所用账号的额度窗口超过 90% 时，先问 caron。同意后：
 
 1. 在 Task 事项上评论交接说明：已完成什么、进行中的子 agent（调用名和编号）、下一步、待决的事。
-2. `orca orchestration send --to bot:调度 --type handoff --chat new --subject '<Task 编号和标题>（接手）' --body '用 orca-dispatch-<类别> 接手 Topic <topic> 的 Task <task>，先读 Task 事项上的交接说明'`。
-3. 新对话出现后，`orca bot item reassign <事项> --to bot:调度 --chat <新对话编号>`，之后你不再操作这个 Task。
+2. `orca orchestration send --to bot:<你自己> --type handoff --chat new --subject '<Task 编号和标题>（接手）' --body '用 orca-dispatch-<类别> 接手 Topic <topic> 的 Task <task>，先读 Task 事项上的交接说明'`。
+3. 新对话出现后，`orca bot item reassign <事项> --to bot:<你自己> --chat <新对话编号>`，之后你不再操作这个 Task。
 
 新对话开工时运行 `ocd task takeover <topic> <task> --chat <自己的对话编号>`，读交接说明，向 caron 复述现状，确认后继续。
 

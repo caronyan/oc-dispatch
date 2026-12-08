@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-fix
-description: "调度机器人的修复 Task：修已确认、修法明确或能定位的问题，补回归测试，经回归后把改动放进 caron 的工作区，不提交。Topic 派来的 fix Task、review/test 交来的待修问题、caron 点名修某个 bug 时调用；需要改接口契约或跨模块重新设计的交给 design 或 dev"
+description: "派发机器人（CC、Neon）的修复 Task：修已确认、修法明确或能定位的问题，补回归测试，经回归后把改动放进 caron 的工作区，不提交。Topic 派来的 fix Task、review/test 交来的待修问题、caron 点名修某个 bug 时调用；需要改接口契约或跨模块重新设计的交给 design 或 dev"
 user-invocable: true
 argument-hint: "<topic> <task> | 被调用时：<问题清单文件> --target <工作区> [--repro <复现目录>] [--no-regress]"
 ---
@@ -40,7 +40,7 @@ ocd worker launch <topic> <task> --call fix --role fixer --mode write --base <SN
   --spec-file <DIR>/fix-prompt.md --schema <本目录>/references/fix.schema.json --title "<问题中文短标题>"
 ```
 
-输出里的 `WORKTREE=` 是修复工作区。有复现目录时先拷进去（`<修复工作区>/repro/`），依赖由你装好或从目标软链过去。问题少、只在一两个文件时用 `--effort medium`。小活档的问题等子 agent 交回报后你再改，避免同时写同一个工作区。
+输出里的 `WORKTREE=` 是修复工作区。有复现目录时先拷进去（`<修复工作区>/repro/`），依赖由你装好或从目标软链过去。小活档的问题等子 agent 交回报后你再改，避免同时写同一个工作区。
 
 ## 3. 验收
 

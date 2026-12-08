@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-report
-description: "调度机器人的汇报 Task：把 Topic 里已有的结论和产出（调研、方案、测试方案、开发结果）改写给特定读者看，输出本地单页 HTML 或飞书文档，图表用 SVG 或飞书原生画板。Topic 派来的 report Task，或 caron 要向团队分享方案、汇报测试方案、做结项汇报时调用"
+description: "派发机器人（CC、Neon）的汇报 Task：把 Topic 里已有的结论和产出（调研、方案、测试方案、开发结果）改写给特定读者看，输出本地单页 HTML 或飞书文档，图表用 SVG 或飞书原生画板。Topic 派来的 report Task，或 caron 要向团队分享方案、汇报测试方案、做结项汇报时调用"
 user-invocable: true
 argument-hint: "<topic> <task>"
 ---

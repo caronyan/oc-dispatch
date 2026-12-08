@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from ocd import cli, flow
+from ocd import cli, config, flow
 from ocd.store import KINDS, Store, StoreError
 from tests.fakes import FakeRunner
 
@@ -29,9 +29,10 @@ class FlowTest(unittest.TestCase):
         return out.getvalue()
 
     def test_every_kind_has_a_gate_and_suggestions_name_real_kinds(self) -> None:
-        table = flow.load_flow()
-        self.assertEqual(set(table["gate"]), set(KINDS))
+        table = config.load()
+        self.assertEqual(set(table["tasks"]), set(KINDS))
         for kind in KINDS:
+            self.assertIn(table["tasks"][kind]["gate"], ("auto", "ask"))
             for nxt, _why in flow.suggestions(kind, table):
                 self.assertIn(nxt, KINDS)
 

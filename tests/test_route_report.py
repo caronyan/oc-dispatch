@@ -10,38 +10,52 @@ from tests.fakes import FakeRunner, installed, models
 
 
 class RouteTest(unittest.TestCase):
-    def test_default_agent_and_model(self) -> None:
+    def test_default_agent_model_and_effort_come_from_the_table(self) -> None:
         r = FakeRunner()
         r.on(["orca", "agent", "installed"], installed("codex", "antigravity"))
         r.on(["orca", "agent", "models", "--agent", "antigravity"], models("gemini-4-neon"))
-        c = route.resolve(r, "investigator")
-        self.assertEqual((c.agent, c.model, c.isolation), ("antigravity", "gemini-4-neon", "weak"))
+        c = route.resolve(r, "research", "investigator")
+        self.assertEqual((c.agent, c.model, c.effort, c.isolation), ("antigravity", "gemini-4-neon", "high", "weak"))
+        c = route.resolve(r, "dev", "implementer")
+        self.assertEqual((c.agent, c.model, c.effort), ("codex", "gpt-6.1-sol", "xhigh"))
+        self.assertFalse(r.called("orca", "agent", "models", "--agent", "codex"))
 
-    def test_missing_model_falls_back_to_codex(self) -> None:
+    def test_missing_model_falls_back_with_the_fallbacks_own_defaults(self) -> None:
         r = FakeRunner()
         r.on(["orca", "agent", "installed"], installed("codex", "antigravity"))
         r.on(["orca", "agent", "models", "--agent", "antigravity"], models("gemini-4-carbon"))
-        c = route.resolve(r, "investigator")
-        self.assertEqual((c.agent, c.fallback_from), ("codex", "antigravity"))
+        c = route.resolve(r, "research", "investigator")
+        self.assertEqual((c.agent, c.model, c.effort, c.fallback_from), ("codex", "gpt-6.1-sol", "xhigh", "antigravity"))
         self.assertIn("gemini-4-neon", c.why)
 
     def test_side_reviewer_is_skipped_not_replaced(self) -> None:
         r = FakeRunner()
         r.on(["orca", "agent", "installed"], installed("codex"))
         with self.assertRaisesRegex(route.RouteError, "^SKIP"):
-            route.resolve(r, "side-reviewer")
+            route.resolve(r, "review", "side-reviewer")
 
     def test_codex_roles_ask_the_user_when_missing(self) -> None:
         r = FakeRunner()
         r.on(["orca", "agent", "installed"], installed("claude"))
         with self.assertRaisesRegex(route.RouteError, "ask the user"):
-            route.resolve(r, "implementer")
+            route.resolve(r, "dev", "implementer")
 
-    def test_user_named_agent_wins(self) -> None:
+    def test_user_named_agent_and_effort_win(self) -> None:
         r = FakeRunner()
         r.on(["orca", "agent", "installed"], installed("codex", "claude"))
-        c = route.resolve(r, "investigator", agent="claude")
-        self.assertEqual((c.agent, c.model), ("claude", ""))
+        r.on(["orca", "agent", "models", "--agent", "claude"], models("claude-opus-5-5"))
+        c = route.resolve(r, "research", "investigator", agent="claude", effort="high")
+        self.assertEqual((c.agent, c.model, c.effort), ("claude", "claude-opus-5-5", "high"))
+
+    def test_retro_pairs_opus_with_gemini_and_owners_split_the_kinds(self) -> None:
+        r = FakeRunner()
+        r.on(["orca", "agent", "installed"], installed("codex", "claude", "antigravity"))
+        r.on(["orca", "agent", "models", "--agent", "claude"], models("claude-opus-5-5"))
+        r.on(["orca", "agent", "models", "--agent", "antigravity"], models("gemini-4-neon"))
+        self.assertEqual(route.resolve(r, "retro", "retro").effort, "medium")
+        self.assertEqual(route.resolve(r, "retro", "retro-alt").agent, "antigravity")
+        self.assertEqual({k: route.owner(k) for k in ("topic", "design", "dev", "research", "test")},
+                         {"topic": "Neon", "design": "CC", "dev": "CC", "research": "Neon", "test": "Neon"})
 
 
 class ReportTest(unittest.TestCase):

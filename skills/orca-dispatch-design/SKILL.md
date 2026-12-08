@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-design
-description: "调度机器人的方案 Task：以调研结论为输入，两个不同模型的方案员和主 agent 背对背各出备选，对比后推荐、请 caron 用按钮选定，再写成 dev 能直接拆卡的方案（模块边界、接口、改哪些文件、验收标准）。Topic 派来的 design Task 或 caron 要出方案、做设计时调用"
+description: "派发机器人（CC、Neon）的方案 Task：以调研结论为输入，两个不同模型的方案员和主 agent 背对背各出备选，对比后推荐、请 caron 用按钮选定，再写成 dev 能直接拆卡的方案（模块边界、接口、改哪些文件、验收标准）。Topic 派来的 design Task 或 caron 要出方案、做设计时调用"
 user-invocable: true
 argument-hint: "<topic> <task>"
 ---

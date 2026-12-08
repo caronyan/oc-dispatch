@@ -33,6 +33,12 @@ class LaunchTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_claude_worker_gets_model_and_effort(self) -> None:
+        cmd = launch.agent_command(Choice("retro", "claude", "claude-opus-5-5", "weak", "medium"), "/s", "/r", "medium")
+        self.assertIn("--model claude-opus-5-5", cmd)
+        self.assertIn("--effort medium", cmd)
+        self.assertTrue(cmd.startswith("cd /s && claude"))
+
     def test_codex_read_runs_sandboxed_in_scratch_with_reports_writable(self) -> None:
         cmd = launch.agent_command(Choice("investigator", "codex", "", "sandbox"), "/s", "/r", "high")
         self.assertIn("--sandbox workspace-write", cmd)

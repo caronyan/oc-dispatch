@@ -25,7 +25,8 @@ class StoreError(Exception):
 
 
 def default_home() -> Path:
-    return Path(os.environ.get("OCD_HOME", str(Path.home() / ".orca" / "bots" / "bot" / "dispatch")))
+    """Shared by every dispatch bot, so a Topic owned by one bot can hand Tasks to another."""
+    return Path(os.environ.get("OCD_HOME", str(Path.home() / ".ocd")))
 
 
 def now() -> int:

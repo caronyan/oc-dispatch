@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch-dev
-description: "调度机器人的开发 Task：按上游方案定契约、拆任务卡，Codex 子 agent 在各自的子工作区并行实现，主 agent 验收、压缩合入集成分支、每批回归，经 caron 确认后合并回主分支。Topic 派来的 dev Task，或 review 交来需要重新设计的问题时调用；小改动和单个 bug 用 orca-dispatch-fix"
+description: "派发机器人（CC、Neon）的开发 Task：按上游方案定契约、拆任务卡，Codex 子 agent 在各自的子工作区并行实现，主 agent 验收、压缩合入集成分支、每批回归，经 caron 确认后合并回主分支。Topic 派来的 dev Task，或 review 交来需要重新设计的问题时调用；小改动和单个 bug 用 orca-dispatch-fix"
 user-invocable: true
 argument-hint: "<topic> <task> | 被调用时：<问题清单文件> --target <工作区> [--checkpoints on|off]"
 ---
@@ -51,10 +51,12 @@ log.md         每张卡的验收结论与修复记录
 
 ```
 ocd worker launch <topic> <task> --call T<n> --role implementer --mode write --base <集成分支> \
-  --spec-file <DIR>/tasks/T<n>-prompt.md --schema <本目录>/references/report.schema.json --title "<卡片中文短标题>" [--effort medium]
+  --spec-file <DIR>/tasks/T<n>-prompt.md --schema <本目录>/references/report.schema.json --title "<卡片中文短标题>"
 ```
 
-提示按 task-card.md 的“派发提示”包好。小卡（一两个文件、几十行、验收命令现成）用 `--effort medium`。依赖由你在卡片工作区里装好或软链过去。
+提示按 task-card.md 的“派发提示”包好。依赖由你在卡片工作区里装好或软链过去。
+
+**重要的卡可以派给 Neon**：风险最高、最需要另一种思路的一两张卡（核心算法、复杂并发、关键接口的实现），可以用 `--role implementer-alt` 派给 Gemini 4 Neon，其余照常派 Codex。只用在少数卡上，并在卡片头部注明原因；验收标准不变。
 
 每张卡交回报后按 [references/acceptance.md](references/acceptance.md) 验收，结论四选一：**通过 / 小修 / 返工 / 搁置**，记进 `log.md`。
 

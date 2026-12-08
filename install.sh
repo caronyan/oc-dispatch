@@ -1,9 +1,9 @@
 #!/bin/sh
-# Install orca-dispatch: link the skills and the ocd tool, and give the dispatch bot its SOUL.md.
-# Safe to run again. Links point into this checkout, so keep it where it is.
+# Install orca-dispatch: link the skills and the ocd tool, and set up the CC and Neon bots
+# (SOUL.md, plus slim settings for the Claude bot). Safe to run again. Links point into this
+# checkout, so keep it where it is.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
-bot_home="${OCD_BOT_HOME:-$HOME/.orca/bots/bot}"
 
 link() {  # link <target> <link path>: replace an earlier link, never a real file or folder
   if [ -e "$2" ] && [ ! -L "$2" ]; then
@@ -14,7 +14,8 @@ link() {  # link <target> <link path>: replace an earlier link, never a real fil
   echo "linked $2"
 }
 
-for dir in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+# Claude Code, Codex and Antigravity each read skills from their own folder.
+for dir in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
   [ -d "$(dirname "$dir")" ] || continue
   mkdir -p "$dir"
   for skill in "$here"/skills/orca-dispatch-*; do
@@ -25,9 +26,13 @@ done
 mkdir -p "$HOME/.local/bin"
 link "$here/bin/ocd" "$HOME/.local/bin/ocd"
 
-if [ -d "$bot_home" ]; then
-  cp "$here/bot/SOUL.md" "$bot_home/SOUL.md"
-  echo "wrote $bot_home/SOUL.md"
-else
-  echo "no bot at $bot_home; create the 调度 bot in Orca, then run this again (or set OCD_BOT_HOME)"
-fi
+# The bots: names and agents come from config/dispatch.json.
+python3 -c "import json,sys; [print(n, b['agent']) for n, b in json.load(open(sys.argv[1]))['bots'].items()]" \
+  "$here/config/dispatch.json" | while read -r name agent; do
+  if "$here/bin/ocd" bot home "$name" >/dev/null 2>&1; then
+    # </dev/null: setup runs claude, which would otherwise read the rest of this loop's input.
+    "$here/bin/ocd" bot setup "$name" --agent "$agent" --soul "$here/bot/$name.md" </dev/null
+  else
+    echo "no bot named $name in Orca yet; create it, then run this again"
+  fi
+done
