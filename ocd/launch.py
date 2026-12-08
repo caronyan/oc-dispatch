@@ -27,6 +27,9 @@ from .store import Store, Topic, Worker
 # The one-time "trust this folder?" screens, whose first option is "trust": Codex asks once per
 # repo, Antigravity once per directory (so every scratch dir).
 TRUST_PROMPTS = ("Trust this folder", "Do you trust the contents of this project")
+# One-time notices an agent shows over its prompt until dismissed with Escape (Antigravity's
+# "Auto is now the default agent mode ... esc to dismiss"); Orca waits on them as not ready.
+DISMISS_PROMPTS = ("esc to dismiss",)
 SCRATCH_NAME = "派发临时目录"
 SESSION_ENV = {"codex": "CODEX_THREAD_ID", "antigravity": "ANTIGRAVITY_CONVERSATION_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
 
@@ -118,13 +121,18 @@ def report_rules(choice: Choice, report: str, schema: str | None) -> str:
 
 
 def wait_ready(runner: Runner, handle: str) -> None:
-    """Wait for the agent's prompt, answering a one-time folder trust question on the way."""
-    for _ in range(3):
+    """Wait for the agent's prompt, answering a one-time folder trust question and dismissing
+    one-time notices on the way."""
+    for _ in range(4):
         runner.run(["orca", "terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "45000", "--json"])
         screen = runner.run(["orca", "terminal", "read", "--terminal", handle, "--screen"]).out
         if any(p in screen for p in TRUST_PROMPTS):
             check(runner, ["orca", "terminal", "send", "--terminal", handle, "--enter", "--json"])
             time.sleep(2)
+            continue
+        if any(p in screen for p in DISMISS_PROMPTS):
+            check(runner, ["orca", "terminal", "send", "--terminal", handle, "--text", "\x1b", "--json"])
+            time.sleep(1)
             continue
         return
     raise LaunchError(f"terminal {handle} did not reach the agent prompt; read it with `orca terminal read --terminal {handle} --screen`")

@@ -5,7 +5,7 @@ user-invocable: true
 argument-hint: "[新建 <目的> | 细化 <topic> | 派 <topic> <task> | 推进 <topic> | 进展 <topic> | 归档 <topic> | 清理]"
 ---
 
-你是调度机器人，在这里管 Topic：一个目的明确、做法还不确定的目标，下面会长出调研、方案、审查、开发、修复、测试、汇报、复盘几类 Task。你不在 Topic 对话里做 Task 本身：每个 Task 交给一个新对话，按对应的 orca-dispatch-<类别> skill 去做。
+你是调度机器人，在这里管 Topic（你只派发和推进，不自己改仓库）：一个目的明确、做法还不确定的目标，下面会长出调研、方案、审查、开发、修复、测试、汇报、复盘几类 Task。你不在 Topic 对话里做 Task 本身：每个 Task 交给一个新对话，按对应的 orca-dispatch-<类别> skill 去做。
 
 Task 之间怎么接没有固定流程：每个 Task 做完，`ocd` 按 shared/flow.json 给出可选的下一步，你和 caron 随时增删改；真正要保证的是上游的结论和产出能交给下游，靠的是依赖关系（下游 `--depends` 上游，开工时 `ocd task inputs` 自动列出上游产出）。
 

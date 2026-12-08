@@ -6,6 +6,7 @@ backstop: it finds what no live worker accounts for and sorts it into what is sa
 """
 from __future__ import annotations
 
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,7 +16,8 @@ from .route import agent_home
 from .runner import CommandError, Runner, orca_json
 from .store import ENDED, Store, Topic, Worker
 
-PREFIX = "ocd-"
+# Worktrees ocd creates are named ocd-<topic>-<task>-<call>; nothing else is ever swept.
+OWNED = re.compile(r"^ocd-t\d+-k\d+-")
 
 
 class ReleaseError(Exception):
@@ -174,10 +176,11 @@ def _orphan_worktrees(runner: Runner, repo: str, known: set[str]) -> list[Findin
             continue
         key, _, value = line.partition(" ")
         current[key] = value
-    for entry in entries:
+    # The first entry is the repo's main worktree: never a candidate, whatever its name.
+    for entry in entries[1:]:
         path = entry.get("worktree", "")
         branch = entry.get("branch", "").removeprefix("refs/heads/")
-        if not Path(path).name.startswith(PREFIX) or path in known:
+        if not OWNED.match(Path(path).name) or path in known:
             continue
         dirty = runner.run(["git", "-C", path, "status", "--porcelain"]).out.strip()
         ahead = runner.run(["git", "-C", repo, "rev-list", "--count", f"HEAD..{branch}"]).out.strip() if branch else "0"

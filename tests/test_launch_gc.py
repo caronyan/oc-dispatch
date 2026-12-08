@@ -70,12 +70,15 @@ class LaunchTest(unittest.TestCase):
     def test_antigravity_trust_screen_is_answered_too(self) -> None:
         r = FakeRunner()
         orca_repo(r)
-        screens = iter(["Do you trust the contents of this project?\n> Yes, I trust this folder", "ready"])
+        screens = iter(["Do you trust the contents of this project?\n> Yes, I trust this folder",
+                        "Auto is now the default agent mode\nesc to dismiss", "ready"])
         r.on(["orca", "terminal", "read"], lambda _a: text(next(screens)))
         launch.launch(self.store, r, self.topic, "k1", call="web", role="investigator",
                       choice=Choice("investigator", "antigravity", "gemini-4-neon", "weak"), mode="read",
                       spec="s", title="s")
-        self.assertEqual(len(r.called("orca", "terminal", "send")), 1)
+        sends = r.called("orca", "terminal", "send")
+        self.assertEqual(len(sends), 2)
+        self.assertIn("\x1b", sends[1])
 
     def test_write_launch_creates_a_child_worktree(self) -> None:
         r = FakeRunner()
@@ -170,6 +173,13 @@ class GcTest(unittest.TestCase):
         kinds = sorted((f.kind, f.safe) for f in rep.findings)
         self.assertEqual(kinds, [("scratch", True), ("worker", True)])
         gc.apply_safe(self.store, r, rep)
+        self.assertEqual(gc.sweep(self.store, r).findings, [])
+
+    def test_the_main_worktree_and_unrelated_ocd_named_dirs_are_never_swept(self) -> None:
+        r = FakeRunner()
+        main = "/work/ocd-demo"
+        r.on(["git", "-C", REPO, "worktree", "list"], text(
+            f"worktree {main}\nbranch refs/heads/main\n\nworktree /wt/ocd-notes\nbranch refs/heads/notes\n"))
         self.assertEqual(gc.sweep(self.store, r).findings, [])
 
     def test_orphan_worktree_with_commits_needs_a_decision(self) -> None:
