@@ -70,12 +70,15 @@ class LaunchTest(unittest.TestCase):
     def test_antigravity_trust_screen_is_answered_too(self) -> None:
         r = FakeRunner()
         orca_repo(r)
-        screens = iter(["Do you trust the contents of this project?\n> Yes, I trust this folder", "ready"])
+        screens = iter(["Do you trust the contents of this project?\n> Yes, I trust this folder",
+                        "Auto is now the default agent mode\nesc to dismiss", "ready"])
         r.on(["orca", "terminal", "read"], lambda _a: text(next(screens)))
         launch.launch(self.store, r, self.topic, "k1", call="web", role="investigator",
                       choice=Choice("investigator", "antigravity", "gemini-4-neon", "weak"), mode="read",
                       spec="s", title="s")
-        self.assertEqual(len(r.called("orca", "terminal", "send")), 1)
+        sends = r.called("orca", "terminal", "send")
+        self.assertEqual(len(sends), 2)
+        self.assertIn("\x1b", sends[1])
 
     def test_write_launch_creates_a_child_worktree(self) -> None:
         r = FakeRunner()
@@ -90,6 +93,20 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual((w.branch, w.base, w.worktree_path), ("ocd-t1-k1-t1", "abc", "/wt/ocd-t1-k1-t1"))
         term = r.called("orca", "terminal", "create")[0]
         self.assertEqual(term[term.index("--worktree") + 1], "id:R1::/wt/ocd-t1-k1-t1")
+
+    def test_owner_worktree_is_recorded_for_reclamation(self) -> None:
+        r = FakeRunner()
+        orca_repo(r)
+        r.on(["orca", "worktree", "create"], ok({"worktree": {
+            "id": "R1::/wt/ocd-t1-k1-integration", "path": "/wt/ocd-t1-k1-integration",
+            "branch": "refs/heads/u/ocd-t1-k1-integration", "head": "base1"}}))
+        w = launch.owner_worktree(self.store, r, self.topic, "k1", call="integration", base="main")
+        create = r.called("orca", "worktree", "create")[0]
+        self.assertEqual(create[create.index("--base-branch") + 1], "main")
+        self.assertFalse(r.called("orca", "terminal", "create"))
+        saved = self.store.worker(self.store.load("t1"), "k1", "integration")
+        self.assertEqual((saved.agent, saved.branch, saved.released), ("owner", "u/ocd-t1-k1-integration", False))
+        self.assertEqual(w.base, "base1")
 
     def test_launch_refuses_a_task_that_is_not_open(self) -> None:
         self.store.add_task(self.topic, "dev", "draft")
@@ -156,6 +173,13 @@ class GcTest(unittest.TestCase):
         kinds = sorted((f.kind, f.safe) for f in rep.findings)
         self.assertEqual(kinds, [("scratch", True), ("worker", True)])
         gc.apply_safe(self.store, r, rep)
+        self.assertEqual(gc.sweep(self.store, r).findings, [])
+
+    def test_the_main_worktree_and_unrelated_ocd_named_dirs_are_never_swept(self) -> None:
+        r = FakeRunner()
+        main = "/work/ocd-demo"
+        r.on(["git", "-C", REPO, "worktree", "list"], text(
+            f"worktree {main}\nbranch refs/heads/main\n\nworktree /wt/ocd-notes\nbranch refs/heads/notes\n"))
         self.assertEqual(gc.sweep(self.store, r).findings, [])
 
     def test_orphan_worktree_with_commits_needs_a_decision(self) -> None:

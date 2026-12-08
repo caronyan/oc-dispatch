@@ -27,6 +27,9 @@ from .store import Store, Topic, Worker
 # The one-time "trust this folder?" screens, whose first option is "trust": Codex asks once per
 # repo, Antigravity once per directory (so every scratch dir).
 TRUST_PROMPTS = ("Trust this folder", "Do you trust the contents of this project")
+# One-time notices an agent shows over its prompt until dismissed with Escape (Antigravity's
+# "Auto is now the default agent mode ... esc to dismiss"); Orca waits on them as not ready.
+DISMISS_PROMPTS = ("esc to dismiss",)
 SCRATCH_NAME = "派发临时目录"
 SESSION_ENV = {"codex": "CODEX_THREAD_ID", "antigravity": "ANTIGRAVITY_CONVERSATION_ID", "claude": "CLAUDE_CODE_SESSION_ID"}
 
@@ -118,13 +121,18 @@ def report_rules(choice: Choice, report: str, schema: str | None) -> str:
 
 
 def wait_ready(runner: Runner, handle: str) -> None:
-    """Wait for the agent's prompt, answering a one-time folder trust question on the way."""
-    for _ in range(3):
+    """Wait for the agent's prompt, answering a one-time folder trust question and dismissing
+    one-time notices on the way."""
+    for _ in range(4):
         runner.run(["orca", "terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "45000", "--json"])
         screen = runner.run(["orca", "terminal", "read", "--terminal", handle, "--screen"]).out
         if any(p in screen for p in TRUST_PROMPTS):
             check(runner, ["orca", "terminal", "send", "--terminal", handle, "--enter", "--json"])
             time.sleep(2)
+            continue
+        if any(p in screen for p in DISMISS_PROMPTS):
+            check(runner, ["orca", "terminal", "send", "--terminal", handle, "--text", "\x1b", "--json"])
+            time.sleep(1)
             continue
         return
     raise LaunchError(f"terminal {handle} did not reach the agent prompt; read it with `orca terminal read --terminal {handle} --screen`")
@@ -132,7 +140,7 @@ def wait_ready(runner: Runner, handle: str) -> None:
 
 def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: str, role: str,
            choice: Choice, mode: str, spec: str, title: str, schema: str | None = None,
-           effort: str = "", repo_path: str = "") -> Worker:
+           effort: str = "", repo_path: str = "", base: str = "") -> Worker:
     task = topic.task(task_id)
     if task.status not in ("running", "waiting"):
         raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
@@ -153,7 +161,8 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
         host = find_repo(runner, repo_path or topic.repo)
         created: dict[str, Any] = orca_json(runner, [
             "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
-            "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip"])["worktree"]
+            "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip",
+            *(["--base-branch", base] if base else [])])["worktree"]
         worker.worktree = str(created["id"])
         worker.worktree_path = str(created["path"])
         worker.branch = str(created.get("branch", "")).removeprefix("refs/heads/")
@@ -177,3 +186,25 @@ def launch(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: st
     worker.dispatch = str(started.get("dispatchId", ""))
     store.save(topic)
     return worker
+
+
+def owner_worktree(store: Store, runner: Runner, topic: Topic, task_id: str, *, call: str,
+                   base: str = "", repo_path: str = "") -> Worker:
+    """A child worktree the owner works in itself (dev's integration branch). It is recorded like
+    a worker, with no terminal or session, so `ocd worker release` and `ocd gc` reclaim it too."""
+    task = topic.task(task_id)
+    if task.status not in ("running", "waiting"):
+        raise LaunchError(f"{task_id} is {task.status}; start it with `ocd task start` first")
+    host = find_repo(runner, repo_path or topic.repo)
+    slug = f"ocd-{topic.id}-{task_id}-{call}".lower()
+    created: dict[str, Any] = orca_json(runner, [
+        "worktree", "create", "--repo", f"id:{host.repo_id}", "--name", slug,
+        "--parent-worktree", f"id:{host.worktree_id}", "--setup", "skip",
+        *(["--base-branch", base] if base else [])])["worktree"]
+    worker = Worker(call=call, role="owner", agent="owner", mode="write",
+                    worktree=str(created["id"]), worktree_path=str(created["path"]),
+                    branch=str(created.get("branch", "")).removeprefix("refs/heads/"),
+                    base=str(created.get("head", "")))
+    store.add_worker(topic, task_id, worker)
+    return worker
+

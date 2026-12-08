@@ -56,7 +56,7 @@ class StoreTest(unittest.TestCase):
         self.store.worker(self.topic, "k1", "code").released = True
         with self.assertRaises(StoreError):
             self.store.finish_task(self.topic, "k1", " ", [])
-        task = self.store.finish_task(self.topic, "k1", "结论", ["a.md"])
+        task = self.store.finish_task(self.topic, "k1", "结论", [])
         self.assertEqual(task.status, "done")
 
     def test_a_live_call_cannot_be_launched_twice(self) -> None:

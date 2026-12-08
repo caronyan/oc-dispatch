@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable
 
-from . import gc, launch, report, route
+from . import flow, gc, launch, report, retro, route, snapshot
 from .runner import CommandError, Runner, SubprocessRunner
 from .store import KINDS, Store, StoreError, Topic
 
@@ -98,6 +98,8 @@ def cmd_topic(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         t.status = "active"
         store.save(t)
         _emit(topic=t.id, status=t.status)
+    elif op == "board":
+        print(flow.board(store, store.load(args.topic)))
     elif op == "idle":
         for t in store.topics():
             if store.should_ask_archive(t, args.days):
@@ -126,7 +128,16 @@ def cmd_task(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         _emit(task=task.id)
     elif op == "ready":
         for task in store.ready(t):
-            print(f"{task.id} {task.kind} {task.title}")
+            print(f"{task.id} {task.kind} {flow.gate(task.kind)} {task.title}")
+    elif op == "inputs":
+        ups = store.inputs(t, args.task)
+        if not ups:
+            print("NO_INPUTS")
+        for up in ups:
+            print(f"== {up.id} {up.kind}：{up.title}")
+            print(f"结论：{up.conclusion}")
+            for a in up.artifacts:
+                print(f"产出：{a}")
     elif op == "start":
         task = store.start_task(t, args.task, chat=args.chat or "", item=args.item)
         _emit(task=task.id, status=task.status, dir=store.task_dir(t.id, task.id), detail=json.dumps(task.detail, ensure_ascii=False))
@@ -139,9 +150,13 @@ def cmd_task(store: Store, runner: Runner, args: argparse.Namespace) -> None:
     elif op == "finish":
         task = store.finish_task(t, args.task, _text(args, "conclusion") or "", args.artifact or [])
         _emit(task=task.id, status=task.status)
-        nxt = [r.id for r in store.ready(t)]
-        if nxt:
-            _emit(ready=",".join(nxt))
+        for a in task.artifacts:
+            _emit(artifact=a)
+        ready = store.ready(t)
+        if ready:
+            _emit(ready=",".join(f"{r.id}:{r.kind}:{flow.gate(r.kind)}" for r in ready))
+        for kind, why in flow.suggestions(task.kind):
+            _emit(suggest=f"{kind}:{why}")
     elif op == "stop":
         task = store.stop_task(t, args.task, args.reason)
         _emit(task=task.id, status=task.status, live_workers=",".join(w.call for w in task.live_workers()) or "none")
@@ -161,13 +176,17 @@ def cmd_worker(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         spec = _text(args, "spec") or ""
         w = launch.launch(store, runner, t, args.task, call=args.call, role=args.role, choice=choice,
                           mode=args.mode, spec=spec, title=args.title or args.call, schema=args.schema,
-                          effort=args.effort or "", repo_path=args.repo or "")
+                          effort=args.effort or "", repo_path=args.repo or "", base=args.base or "")
         _emit(call=w.call, agent=w.agent, model=w.model or "default", mode=w.mode, dispatch=w.dispatch,
               terminal=w.terminal, report=w.report, worktree=w.worktree_path or "-", branch=w.branch or "-")
         if choice.fallback_from:
             _emit(fallback=f"{choice.fallback_from}->{choice.agent}", why=choice.why)
         if choice.isolation == "weak":
             _emit(isolation="weak")
+    elif args.op == "worktree":
+        w = launch.owner_worktree(store, runner, t, args.task, call=args.call, base=args.base or "",
+                                  repo_path=args.repo or "")
+        _emit(call=w.call, worktree=w.worktree_path, branch=w.branch, base=w.base)
     elif args.op == "check":
         w = store.worker(t, args.task, args.call)
         verdict, problems, data = report.check_file(Path(w.report), Path(args.schema) if args.schema else None)
@@ -184,6 +203,22 @@ def cmd_worker(store: Store, runner: Runner, args: argparse.Namespace) -> None:
         _emit(released=args.call)
         for line in done:
             print(f"  removed {line}")
+
+
+def cmd_snapshot(store: Store, runner: Runner, args: argparse.Namespace) -> None:
+    _emit(snap=snapshot.snapshot(runner, str(Path(args.repo).expanduser().resolve())))
+
+
+def cmd_retro(store: Store, runner: Runner, args: argparse.Namespace) -> None:
+    if args.op == "digest":
+        out = Path(args.out)
+        keys = retro.digest(store, runner, args.days, args.include_reviewed, out)
+        _emit(tasks=len(keys), out=out, bytes=out.stat().st_size)
+        for key in keys:
+            _emit(task=key)
+    else:
+        retro.mark(store, args.task, args.retro)
+        _emit(marked=",".join(args.task))
 
 
 def cmd_gc(store: Store, runner: Runner, args: argparse.Namespace) -> None:
@@ -231,6 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
     text_opt(sp, "done_signal")
     for name in ("archive", "unarchive"):
         topic.add_parser(name).add_argument("topic")
+    topic.add_parser("board").add_argument("topic")
     sp = topic.add_parser("idle")
     sp.add_argument("--days", type=float, default=IDLE_DAYS)
 
@@ -258,6 +294,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--depends", help="comma list; empty string clears")
     sp = task.add_parser("ready")
     sp.add_argument("topic")
+    sp = task.add_parser("inputs")
+    sp.add_argument("topic")
+    sp.add_argument("task")
     sp = task.add_parser("start")
     sp.add_argument("topic")
     sp.add_argument("task")
@@ -300,6 +339,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--agent")
     sp.add_argument("--model")
     sp.add_argument("--repo")
+    sp.add_argument("--base", help="write mode: branch, tag or commit the child worktree starts from (default: the repo's base)")
+    sp = worker.add_parser("worktree", help="a child worktree for the owner itself, reclaimed like a worker")
+    sp.add_argument("topic")
+    sp.add_argument("task")
+    sp.add_argument("--call", required=True)
+    sp.add_argument("--base")
+    sp.add_argument("--repo")
     sp = worker.add_parser("check")
     sp.add_argument("topic")
     sp.add_argument("task")
@@ -312,6 +358,18 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--merged", action="store_true")
     sp.add_argument("--discard", action="store_true")
 
+    sp = sub.add_parser("snapshot", help="commit the working tree as it stands (untracked files too) without changing it")
+    sp.add_argument("--repo", default=".")
+
+    rt = sub.add_parser("retro").add_subparsers(dest="op", required=True)
+    sp = rt.add_parser("digest")
+    sp.add_argument("--days", type=float, default=14.0)
+    sp.add_argument("--include-reviewed", action="store_true")
+    sp.add_argument("--out", required=True)
+    sp = rt.add_parser("mark")
+    sp.add_argument("--retro", required=True, help="the retro Task that reviewed them, as <topic>/<task>")
+    sp.add_argument("--task", action="append", required=True, help="<topic>/<task>, repeatable")
+
     sp = sub.add_parser("gc")
     sp.add_argument("--topic")
     sp.add_argument("--apply", action="store_true")
@@ -321,7 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS: dict[str, Callable[[Store, Runner, argparse.Namespace], None]] = {
     "topic": cmd_topic, "backlog": cmd_backlog, "task": cmd_task, "route": cmd_route,
-    "worker": cmd_worker, "gc": cmd_gc,
+    "worker": cmd_worker, "gc": cmd_gc, "snapshot": cmd_snapshot, "retro": cmd_retro,
 }
 
 
